@@ -7,8 +7,19 @@ const FORM = { GK: [34, 101], DF1: [12, 84], DF2: [26, 87], DF3: [42, 87], DF4: 
 // Growth (owner, 26 Nov): every ordinary player, on both teams, sits at the LEAGUE level of the match, and that level rises match by
 // match (6 → 7.5 → 9 …), so the numbers visibly grow. Kai, Mo and the rivals sit above it. Personal numbers below are offsets from it.
 // Running speed, stamina and pass accuracy use the stat relative to the league level (rv), so the pace stays right for children.
-const LEAGUE = [6, 7.5, 9, 10.5, 12];
-const leagueOf = m => LEAGUE[clamp(m, 1, LEAGUE.length) - 1];
+// Seasons (28 Nov): after the Final a new season starts with the same five teams, one level higher each match (6, 7.5 … 12, then 13.5 …).
+const LEAGUE_STEP = 1.5, SEASON_LEN = 5;
+const gIndex = (m, s = save.season || 1) => (s - 1) * SEASON_LEN + clamp(m, 1, SEASON_LEN);   // match number across all seasons
+const leagueOf = (m, s) => 6 + LEAGUE_STEP * (gIndex(m, s) - 1);
+const seasonBase = () => 7.5 * ((save.season || 1) - 1);   // special shots grow with the seasons, so each season starts like the first one
+// difficulty (owner, 24 Nov: "easy-then-harder, with a choice later"): shifts every opponent's level and game IQ
+// adj/iq: every opponent's level and game IQ · rivalMax/rivalP: rival specials per match and how often a rival uses one when he shoots
+// wind: seconds of warning before an ordinary defender's tackle (rivals 0.15 s less) · ring: the timing ring's speed (bigger = slower)
+// help: lost duels in a row before the visible SPIRIT +5 · sp: extra Spirit at kickoff · sky: Sora's Sky Wall
+const DIFF = { easy: { name: 'EASY', adj: -1.5, iq: -.12, rivalMax: 1, rivalP: .5, wind: .8, ring: 1.15, help: 1, sp: 20, sky: .08 },
+  normal: { name: 'MEDIUM', adj: .5, iq: .03, rivalMax: 2, rivalP: .7, wind: .65, ring: 1, help: 2, sp: 0, sky: .12 },
+  hard: { name: 'HARD', adj: 1.5, iq: .08, rivalMax: 3, rivalP: .85, wind: .55, ring: .88, help: 3, sp: -10, sky: .15 } };
+const diff = () => DIFF[save.diff] || DIFF.normal;
 const GEN = { shoot: -1, dribble: 0, pass: .5, tackle: .5, speed: 0, stamina: 0 };   // an ordinary outfield player, relative to the league level
 const rv = (p, k) => (p.st[k] ?? G.L) - G.L + 10;       // the stat on the old 10-centred scale: 10 = an ordinary player this match
 const KAI_EDGE = 2;                                         // Kai starts 2 above an ordinary player; training adds on top
@@ -18,23 +29,39 @@ const OPPS = [
     P: [['GK', 'Pike', 1, { catch: 1 }], ['DF1', 'Ivo', 2, { tackle: .5 }], ['DF2', 'Bram', 3, { tackle: .5 }], ['DF3', 'Oren', 4, { tackle: 1 }], ['DF4', 'Finn', 5, { speed: 1 }],
       ['MF1', 'Cal', 6, { pass: 1, dribble: 1.5 }], ['MF2', 'Vik', 10, { pass: 1.5, dribble: 1.5, tackle: .5 }], ['MF3', 'Noah', 8, { tackle: 1 }],
       ['FW1', 'Rhys', 11, { shoot: 2, dribble: 1.5, speed: 1.5 }], ['FW2', 'Zane', 7, { shoot: 3, dribble: 1.5, speed: 1.5 }], ['FW3', 'Kit', 9, { shoot: 2, dribble: 2, speed: 1.5 }]] },
-  { name: 'Iron Valley', short: 'IRV', col: '#5d6773', gk: '#e9e9e9', bg: 'rain', len: 120, iq: .85, adj: 0, flav: { tackle: 1 }, boss: 'Bruno',
+  { name: 'Iron Valley', short: 'IRV', col: '#5d6773', gk: '#e9e9e9', bg: 'rain', len: 120, iq: .85, adj: 0, flav: { tackle: 1 }, boss: 'Bruno', tac: 'def',
     P: [['GK', 'Holt', 1, { catch: 2.5 }], ['DF1', 'Flint', 2, { tackle: 1 }], ['DF2', 'Bruno', 5, { tackle: 9, dribble: -1, speed: -1.5, stamina: 4 }, 'bruno'], ['DF3', 'Gage', 4, { tackle: 1.5 }], ['DF4', 'Stone', 3, { tackle: 1, speed: 1 }],
       ['MF1', 'Mace', 6, { tackle: 1 }], ['MF2', 'Rook', 8, { pass: 1.5, dribble: 2, tackle: 1 }], ['MF3', 'Pierce', 7, { pass: 1, dribble: 1 }],
       ['FW1', 'Cole', 11, { shoot: 2, dribble: 1.5, speed: 1 }], ['FW2', 'Dax', 9, { shoot: 3.5, dribble: 2.5, speed: 1.5 }], ['FW3', 'Vance', 10, { shoot: 2, dribble: 1.5 }]] },
-  { name: 'Storm Academy', short: 'STA', col: '#5fb4e6', gk: '#1b1b1b', bg: 'school', len: 120, iq: .9, adj: .5, flav: { pass: .5, speed: .5 }, boss: 'Ren', tag: 'the prodigy',
+  { name: 'Storm Academy', short: 'STA', col: '#5fb4e6', gk: '#1b1b1b', bg: 'school', len: 120, iq: .9, adj: 1, flav: { pass: .5, speed: .5 }, boss: 'Ren', tac: 'att', tag: 'the prodigy',
     P: [['GK', 'Ise', 1, { catch: 3.5 }], ['DF1', 'Yuri', 2, { tackle: 1 }], ['DF2', 'Kenji', 5, { tackle: 1.5 }], ['DF3', 'Noel', 4, { tackle: 1 }], ['DF4', 'Ash', 3, { tackle: .5, speed: .5 }],
       ['MF1', 'Taro', 6, { pass: 1, tackle: .5 }], ['MF2', 'Lio', 8, { pass: 1.5, dribble: 1 }], ['MF3', 'Remy', 7, { pass: .5, tackle: 1 }],
       ['FW1', 'Haru', 11, { shoot: 2, dribble: 1, speed: .5 }], ['FW2', 'Ren', 10, { shoot: 5, dribble: 5, pass: 1, speed: 1.5, stamina: 2 }, 'ren'], ['FW3', 'Max', 9, { shoot: 1.5, dribble: .5 }]] },
+  // match 4 (DESIGN §5): teamwork. They pass well and cross a lot; Amir is a trickster dribbler with a special shot. Mo's TWIN DRIVE unlocks.
+  { name: 'Kings of Sand', short: 'KOS', col: '#d9a441', gk: '#1b1b1b', bg: 'sand', len: 120, iq: .94, adj: 1.5, flav: { pass: 1, dribble: .5 }, boss: 'Amir', tag: 'the Mirage',
+    P: [['GK', 'Nadir', 1, { catch: 3 }], ['DF1', 'Omar', 2, { tackle: 1, speed: .5 }], ['DF2', 'Hadi', 5, { tackle: 2 }], ['DF3', 'Karim', 4, { tackle: 1.5 }], ['DF4', 'Zaid', 3, { tackle: 1, speed: 1 }],
+      ['MF1', 'Rami', 6, { pass: 1.5, dribble: 1 }], ['MF2', 'Jalal', 8, { pass: 2, dribble: 1.5, tackle: .5 }], ['MF3', 'Idris', 7, { pass: 1, tackle: 1 }],
+      ['FW1', 'Tarek', 11, { shoot: 2.5, dribble: 1.5, speed: 1 }], ['FW2', 'Amir', 10, { shoot: 4.5, dribble: 6, pass: 1.5, speed: 2, stamina: 1 }, 'amir'], ['FW3', 'Yusuf', 9, { shoot: 2, dribble: 1, speed: .5 }]] },
+  // match 5, the Final: Sora's SKY WALL stops ordinary shots; specials and the Twin Drive are the way through. Leon has a special shot.
+  { name: 'Sky Crown', short: 'SKY', col: '#2a3f8f', gk: '#d4af37', bg: 'final', len: 120, iq: 1, adj: 1.5, flav: { pass: .5, tackle: .5, speed: .5 }, boss: 'Sora', tag: 'the Sky Wall', final: true,
+    P: [['GK', 'Sora', 1, { catch: 6.5 }, 'sora'], ['DF1', 'Elias', 2, { tackle: 1.5 }], ['DF2', 'Magnus', 5, { tackle: 2.5, speed: -.5 }], ['DF3', 'Hugo', 4, { tackle: 2 }], ['DF4', 'Felix', 3, { tackle: 1, speed: 1 }],
+      ['MF1', 'Aurel', 6, { pass: 1.5, tackle: 1 }], ['MF2', 'Cassian', 8, { pass: 2.5, dribble: 2 }], ['MF3', 'Dorian', 7, { pass: 1, tackle: 1.5 }],
+      ['FW1', 'Silas', 11, { shoot: 2.5, dribble: 1.5, speed: 1 }], ['FW2', 'Leon', 9, { shoot: 5, dribble: 3, speed: 1.5 }], ['FW3', 'Orrin', 10, { shoot: 2, dribble: 1.5 }]] },
 ];
+const SEASON_NAMES = ['FIRST SEASON', 'NATIONAL CUP', 'CONTINENTAL CUP', 'WORLD YOUTH CUP', 'LEGEND LEAGUE'];
+const seasonName = (s = save.season || 1) => s <= SEASON_NAMES.length ? SEASON_NAMES[s - 1] : `LEGEND LEAGUE ${s - SEASON_NAMES.length + 1}`;
 // rival specials used against the player (DESIGN §4): Ren's shot, Bruno's block, Dax's shot (owner, 24 Nov: match 2 needs a special shot too).
 // Twice a match each at most. Match 1 has none on purpose: it's the easy first match.
 const RIVAL_SP = { Ren: { name: 'FROST SPIRAL', face: 'ren', cols: ['#e8fbff', '#7fd8ff', '#0b2f4a'], pen: .15 },
-  Dax: { name: 'THUNDER HAMMER', cols: ['#fffbe0', '#ffd23f', '#5a3a00'], pen: .1, anim: 'zig' }, Bruno: { name: 'IRON WALL', face: 'bruno', cols: ['#f2f4f8', '#9aa7b5', '#2b333d'] } };
+  Dax: { name: 'THUNDER HAMMER', cols: ['#fffbe0', '#ffd23f', '#5a3a00'], pen: .1, anim: 'zig', vo: 'rv_thunder' }, Bruno: { name: 'IRON WALL', face: 'bruno', cols: ['#f2f4f8', '#9aa7b5', '#2b333d'], vo: 'rv_wall' },
+  Amir: { name: 'MIRAGE SHOT', face: 'amir', cols: ['#fff6d8', '#ffc44d', '#5a3300'], pen: .12, vo: 'rv_mirage' },
+  Leon: { name: 'CROWN BREAKER', cols: ['#fff8dc', '#d4af37', '#1d2a5c'], pen: .12, anim: 'zig', vo: 'rv_crown' } };
+RIVAL_SP.Ren.vo = 'rv_frost';
 async function rivalShot(car, final) {                       // their shot at your goal; a rival may unleash a special first
   const rs = RIVAL_SP[car.name], used = (G.rivalUsed = G.rivalUsed || {});
-  if (rs && rs.pen && (used[car.name] || 0) < 2 && car.en >= 25 && (final || Math.random() < .7)) {   // rivals pay energy for specials too
+  if (rs && rs.pen && rivalCan(car) && (final || Math.random() < diff().rivalP)) {   // rivals pay energy for specials too; how often depends on the difficulty
     used[car.name] = (used[car.name] || 0) + 1; G.paused = true; car.en = Math.max(0, car.en - 25); audN('special_' + car.name);
+    say(rs.vo, 2);
     if (car.name === 'Ren') await techRen(rs.name, (used[car.name] || 0) > 1); else if (rs.anim) await techStar(rs.name, car, rs.cols, rs.anim, (used[car.name] || 0) > 1); else await techFX(rs.name, rs.face, rs.cols, 1.5, false);
     if (!G || G.over) return; G.paused = false;
     audN('shot_by_star'); return openScene('save', { me: keeperOf(0), them: car, final, rival: rs });
@@ -42,6 +69,7 @@ async function rivalShot(car, final) {                       // their shot at yo
   audN(car === G.star ? 'shot_by_star' : 'shot_by_other'); openScene('save', { me: keeperOf(0), them: car, final });
 }
 
+const rivalCan = q => ((G.rivalUsed || {})[q.name] || 0) < diff().rivalMax && q.en >= 25;
 let G = null;
 function player(team, role, name, num, st, face) {
   const [x0, y0] = FORM[role], x = team ? W - x0 : x0, y = team ? H - y0 : y0;
@@ -53,14 +81,15 @@ function lift(base, ...offs) {                              // league level + of
   const o = {}; for (const k of Object.keys(GEN)) o[k] = base + GEN[k] + offs.reduce((s, f) => s + (f[k] || 0), 0); return o;
 }
 function newMatch() {
-  const m = Math.min(save.match, OPPS.length), opp = OPPS[m - 1], L = leagueOf(save.match), oL = L + (opp.adj || 0);
+  const m = Math.min(save.match, OPPS.length), opp = OPPS[m - 1], L = leagueOf(save.match), sn = (save.season || 1) - 1;
+  const oL = L + (opp.adj || 0) + diff().adj + Math.min(3, sn * .75);   // later seasons: every team plays a bit above the level
   const ours = off => lift(L, off), gk = (base, c) => ({ catch: base + c, pass: base + .5 });
   const P = [
     player(0, 'GK', 'Doi', 1, gk(L, 2)),
     player(0, 'DF1', 'Aki', 2, ours({ tackle: 1, speed: 1 })), player(0, 'DF2', 'Kemal', 4, ours({ tackle: 2, speed: -1, stamina: 2 })),
     player(0, 'DF3', 'Renzo', 5, ours({ tackle: 2, pass: .5, stamina: 1 })), player(0, 'DF4', 'Tomas', 3, ours({ tackle: .5, speed: 1.5, stamina: -1.5 })),
     player(0, 'MF1', 'Yuto', 7, ours({ pass: 2, dribble: 2, shoot: 1, stamina: 2 })),
-    player(0, 'MF2', 'Mo', 8, ours({ shoot: 2, dribble: 2.5, pass: 3.5 + .5 * m, speed: .5, stamina: 1 }), 'mo'),   // Mo: a special player, grows a bit faster
+    player(0, 'MF2', 'Mo', 8, ours({ shoot: 2 + .3 * Math.min(m, 5), dribble: 2.5, pass: 3.5 + .5 * Math.min(m, 5), speed: .5, stamina: 1 }), 'mo'),   // Mo: a special player, grows a bit faster
     player(0, 'MF3', 'Elif', 6, ours({ tackle: 1.5, pass: 1, speed: -.5, stamina: 4 })),
     player(0, 'FW1', 'Sami', 11, ours({ shoot: 2, dribble: 2.5, speed: 2.5, stamina: -2 })), player(0, 'FW2', save.name, 9, kaiStats(save.match), 'kai'),
     player(0, 'FW3', 'Lukas', 10, ours({ shoot: 2.5, dribble: 1, speed: .5, stamina: .5 })),
@@ -68,8 +97,8 @@ function newMatch() {
   ];
   const hero = P.find(p => p.team === 0 && p.slot === 'FW2'), mo = P.find(p => p.name === 'Mo');
   const star = P.filter(p => p.team === 1 && p.role !== 'GK').sort((a, c) => (c.st.shoot || 0) - (a.st.shoot || 0))[0];   // their best shooter: fed more, marked ★
-  G = { P, hero, mo, star, opp, m, L, ball: { x: GX, y: 52.5, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, noPick: null, noPickT: 0, shot: null, trail: [] },
-    score: [0, 0], t: 0, len: opp.len, paused: false, over: false, ctrl: hero, sp: spMaxOf(), spMax: spMaxOf(), tkCd: 0,
+  G = { P, hero, mo, star, opp, m, L, iq: clamp(opp.iq + diff().iq + sn * .04, .4, 1), ball: { x: GX, y: 52.5, z: 0, vx: 0, vy: 0, vz: 0, owner: null, last: null, noPick: null, noPickT: 0, shot: null, trail: [] },
+    score: [0, 0], t: 0, len: opp.len, paused: false, over: false, ctrl: hero, sp: Math.max(0, spMaxOf() + diff().sp), spMax: Math.max(spMaxOf(), spMaxOf() + diff().sp), tkCd: 0,
     cam: { x: GX, y: 48, z: 1 }, parts: [], pops: [], shake: 0, slow: 1, timers: [], bgImg: IMG[opp.bg],
     since: 0, nextForce: 9, chain: false, tut: save.match === 1 && !save.plays ? 1 : 0, fkDone: m < 2, finalDone: false,
     streak: 0, lossRun: 0, zone: 0, real0: performance.now(), goalAnim: false,
@@ -87,7 +116,8 @@ function kickoff(team) {
 function own(p) { const b = G.ball;
   if (AUD && b.owner && b.owner.team === 0 && p.team === 1 && !G.fairSteal) audBad('steal_no_warning', { from: b.owner.name, by: p.name, paused: !!G.paused });   // also during fades: no magic possession
   const o2 = G.oneTwo; if (o2 && (p !== o2.b || o2.back)) { G.oneTwo = null; if (p === o2.a) { G.chain = true; G.since = Math.max(G.since, 2.7); } }   // the runner got it back, or someone else did
-  b.owner = p; b.last = p; b.shot = null; b.air = false; b.cross = null; b.net = null; b.x = p.x; b.y = p.y + (p.team === 0 ? -.8 : .8); G.ownT = G.t; p.plan = null; b.vx = b.vy = b.vz = 0; b.z = 0; b.rolls = null; for (const q of G.P) { q.press = false; q.wind = null; } }
+  if (G.needle && p !== G.needle.to) G.needle = null;
+  b.owner = p; b.last = p; b.shot = null; b.air = false; b.soft = false; b.cross = null; b.net = null; b.x = p.x; b.y = p.y + (p.team === 0 ? -.8 : .8); G.ownT = G.t; p.plan = null; b.vx = b.vy = b.vz = 0; b.z = 0; b.rolls = null; for (const q of G.P) { q.press = false; q.wind = null; } }
 const mates = p => G.P.filter(q => q.team === p.team && q !== p);
 const foes = p => G.P.filter(q => q.team !== p.team);
 const keeperOf = team => G.P.find(q => q.team === team && q.role === 'GK');
@@ -97,13 +127,93 @@ const later = (sec, fn) => G.timers.push({ t: G.t + sec, fn });
 // The pool grows with level and SPIRIT training; stronger shots unlock later and cost more. A special keeps its power over distance:
 // early on a Comet Drive can score from the halfway line, against the better keepers later it needs to be closer (or the stronger shot).
 // A special's power is its own (Kai's SHOOT adds 30%), so as keepers get better match by match the same shot needs to be taken closer.
-const SPECIALS = { comet: { name: 'COMET DRIVE', cost: 32, pow: 14, fall: .007, lvl: 1 }, meteor: { name: 'METEOR DRIVE', cost: 46, pow: 19, fall: .005, lvl: 3 } };
+// 28 Nov: TWIN DRIVE (with Mo, from match 4 of the first season; Mo must be within 20 m), PHOENIX DRIVE (LV 8) and GALAXY DRIVE (LV 14).
+const SPECIALS = { comet: { name: 'COMET DRIVE', cost: 32, pow: 14, fall: .007, lvl: 1, vo: 'sp_comet' },
+  meteor: { name: 'METEOR DRIVE', cost: 46, pow: 19, fall: .005, lvl: 3, vo: 'sp_meteor' },
+  twin: { name: 'TWIN DRIVE', cost: 40, pow: 18, fall: .004, lvl: 1, twin: true, vo: 'sp_twin' },
+  phoenix: { name: 'PHOENIX DRIVE', cost: 58, pow: 24, fall: .004, lvl: 8, vo: 'sp_phoenix' },
+  galaxy: { name: 'GALAXY DRIVE', cost: 72, pow: 29, fall: .003, lvl: 14, vo: 'sp_comet' } };
+const SPEC_COLS = { comet: null, meteor: null, twin: ['#fff2f2', '#ff5a5a', '#3a0b0b'], phoenix: ['#fff4d6', '#ff7a1a', '#4a1000'], galaxy: ['#f3e8ff', '#a86bff', '#140a3a'] };
 const SPEC_RANGE = 56;
-const spMaxOf = () => Math.round(60 + 4 * save.stats.spirit + 10 * (save.lvl - 1));
+const twinOpen = () => gIndex(save.match) >= 4 || !!save.twin;
+const spMaxOf = () => Math.round(60 + 4 * save.stats.spirit + 10 * Math.min(4, save.lvl - 1) + 5 * Math.max(0, save.lvl - 5));
 const shotCost = k => k === 'comet' && save.style === 'striker' ? 28 : SPECIALS[k].cost;
 const specCost = () => shotCost('comet');                  // the cheapest special (also IRON CLAMP / NEEDLE PASS)
-const unlockedSpecials = () => Object.keys(SPECIALS).filter(k => save.lvl >= SPECIALS[k].lvl);
+const unlockedSpecials = () => Object.keys(SPECIALS).filter(k => save.lvl >= SPECIALS[k].lvl && (!SPECIALS[k].twin || twinOpen()));
+const twinReady = me => me === G.hero && G.mo.stun <= 0 && dist(G.mo, me) < 20 && G.mo.en >= 10;
 function addSp(v) { G.sp = clamp(G.sp + v, 0, G.spMax); }
+
+// ---------------------------------------------------------------- team tactics (owner, 28 Nov: "defensive and attack needs to change the game play")
+// Both teams play one. ATTACK: the line goes up 10 m, full-backs join in, your shots +4, but their shots +6 (open defence) and everyone
+// tires 25% faster. DEFEND: the line drops 10 m, a packed box (their shots −6), you recover faster, but your shots −3 (few runners).
+// The opponents have a habit (Iron Valley defend, Storm attack) and change with the score: ahead late = defend deep, behind = all-out attack.
+const TAC = { att: { name: 'ATTACK', icon: '⚔️', line: 10, shot: .04, against: .06, drain: 1.25 }, bal: { name: 'BALANCED', icon: '', line: 0, shot: 0, against: 0, drain: 1 },
+  def: { name: 'DEFEND', icon: '🛡️', line: -10, shot: -.03, against: -.06, drain: .8 } };
+const TAC_INFO = { att: 'ATTACK: line +10 m, your shots +4 · their shots +6 · everyone tires faster', bal: 'BALANCED: no bonus, no risk',
+  def: 'DEFEND: packed box, their shots −6 · you recover faster · your shots −3' };
+const tacOf = team => team === 0 ? (PLAN.tactic || 'bal') : (G.oppTac || G.opp.tac || 'bal');
+const tacShot = p => TAC[tacOf(p.team)].shot + TAC[tacOf(1 - p.team)].against;   // what the two tactics do to a shot by p
+const TAC_HINT = { def: 'They defend deep: your shots −6. Try specials, crosses, or shoot before they set.', att: 'They throw everyone forward: their shots +4, but there is space behind them (your shots +6).', bal: 'They are back in their normal shape.' };
+function oppTactics() {
+  const lead = G.score[1] - G.score[0], u = G.t / G.len;
+  const t = G.extra ? 'att' : lead > 0 && u > .55 ? 'def' : lead < 0 && u > .45 ? 'att' : G.opp.tac || 'bal';
+  if (t === G.oppTac) return;
+  const first = G.oppTac === undefined; G.oppTac = t; audN('opp_tac_' + t);
+  if (!first) { banner(t === 'def' ? `${G.opp.short} DEFEND DEEP` : t === 'att' ? `${G.opp.short} ALL-OUT ATTACK` : `${G.opp.short} CALM DOWN`, 'small'); later(.6, () => setHint(TAC_HINT[t], 4500)); }
+}
+// ---------------------------------------------------------------- COUNTER (Engine, 28 Nov): IRON CLAMP wins the ball high up and the team breaks at once.
+// Their nearby players are knocked back, the rest are caught upfield (slower for 3.5 s), our forwards sprint, and shots get COUNTER +10 for 7 s.
+const COUNTER_BONUS = .1, counterOn = () => !!(G.counter && G.t < G.counter.until);
+function counterStart(p) {
+  G.counter = { until: G.t + 7 }; audN('counter');
+  for (const f of foes(p)) if (f.role !== 'GK') { if (dist(f, p) < 9) f.stun = Math.max(f.stun, 1.8); f.slowT = G.t + 3.5; }
+  for (const q of mates(p)) if (q.role === 'FW' || q === G.mo) q.runTo = { x: clamp(q.x + (GX - q.x) * .3, 6, W - 6), y: clamp(Math.min(q.y, p.y) - 22, 12, H - 12), until: G.t + 3 };
+  dash(p, 0, -9, .5); banner('COUNTER!', 'small'); later(.5, () => setHint('COUNTER! Their players are caught out: your shots +10 for 7 seconds.', 3500));
+}
+// ---------------------------------------------------------------- NEEDLE PASS (Playmaker, reworked 28 Nov: "it can be controlled, or when the pass arrives a player
+// is in the opponent area with an easy hit"). You pick the receiver. The pass splits the defence and lands in the box; he arrives 1-on-1 and the
+// clock stops for his shot with a NEEDLE bonus that grows with Kai's PASS (+12 at the start, up to +26).
+const needleBonus = () => clamp(.18 + (rv(G.hero, 'pass') - 10) * .015, .15, .34);
+const needleSpot = q => ({ x: clamp(lerp(q.x, GX, .6), GX - 7, GX + 7), y: clamp(q.y - 16, 8, 12) });
+const NEEDLE_BURST = 1.3, needleRun = (q, s) => Math.hypot(s.x - q.x, s.y - q.y) / (topSpeed(q) * NEEDLE_BURST * .9) + .4;   // he bursts through: 30% faster   // seconds he needs to get there
+const clampCh = (h, car) => clamp(Math.min(.85, chance(h.st.tackle + 7, car.st.dribble)) - tiredPen(h), .05, .85);
+const needleOk = car => car === G.hero && save.style === 'playmaker' && car.y < 78;
+function needleOpts(car, all) {
+  if (!needleOk(car)) return [];
+  const gk = keeperOf(1);
+  const list = mates(car).filter(q => q.role !== 'GK' && q.stun <= 0 && q.y < car.y + 8 && dist(q, car) < 48 && Math.hypot(needleSpot(q).x - q.x, needleSpot(q).y - q.y) < 25).map(q => {
+    const s = needleSpot(q), fake = { x: s.x, y: s.y, team: 0, st: q.st, name: q.name };
+    const shot = clamp(shotChance(fake, gk, false) + needleBonus(), .1, .88);
+    const n = foes(car).filter(f => f.role !== 'GK' && f.stun <= 0 && laneD(f, car, s) < 3).length;
+    const p = clamp(.64 + (rv(car, 'pass') - 10) * .025 - n * .05 - tiredPen(car), .35, .82);
+    return { q, s, p, shot, v: p * shot };
+  }).sort((a, b) => b.v - a.v);
+  return all ? list : list.slice(0, 3);
+}
+function needleGo(car, o) {                                    // the won Needle: the defence is split, the ball lands in the box, he runs onto it
+  const { q, s } = o, gk = keeperOf(1), d = Math.hypot(s.x - car.x, s.y - car.y) || 1, T = clamp(Math.max(d / 26, needleRun(q, s)), .9, 3.4);
+  for (const f of foes(car)) if (f.role !== 'GK' && (laneD(f, car, s) < 6 || dist(f, s) < 10)) { f.stun = Math.max(f.stun, T + 1.2); burst(f.x, f.y, 8, '#9dff7a', 4); }
+  // a lofted through ball, timed so it drops dead at the spot just as he arrives there
+  const b = G.ball;
+  atFeet(b, car, s.x, s.y); b.owner = null; b.vx = (s.x - b.x) / T; b.vy = (s.y - b.y) / T; b.vz = 9.8 * T / 2; b.z = .3; b.air = true; b.soft = true;
+  b.rolls = null; b.noPick = car; b.noPickT = 1; b.last = car; snd('kick');
+  gk.stun = Math.max(gk.stun, T + .7);                         // wrong-footed: he doesn't come for it
+  q.runTo = { x: s.x, y: s.y, until: G.t + T + 2 }; q.en = Math.max(q.en, 40); q.stun = 0;
+  G.needle = { to: q, until: G.t + 7, bonus: needleBonus() }; G.chain = true; G.lastPasser = car; audN('needle_won');
+  pop(car.x, car.y - 2, 'NEEDLE PASS!', '#9dff7a'); pop(q.x, q.y - 2, `${q.name.toUpperCase()} IS THROUGH!`, '#9dff7a');
+}
+const needleOn = p => !!(G.needle && G.needle.to === p && G.t < G.needle.until);
+// ---------------------------------------------------------------- SECOND WIND (Engine, LV 3): the team gets its breath back and runs free for 10 s
+const WIND_COST = 36, windOk = () => save.style === 'engine' && save.lvl >= 3;
+async function secondWind() {
+  if (!G || G.sp < WIND_COST || G.windHalf === (G.half ? 2 : 1)) return;
+  G.sp -= WIND_COST; G.windHalf = G.half ? 2 : 1; G.paused = true; G.stat.specials++; (G.stat.used = G.stat.used || {}).wind = (G.stat.used.wind || 0) + 1; audN('second_wind');
+  say('sp_wind', 2); await techFX('SECOND WIND', 'kai', ['#eafff4', '#3dffa0', '#06331f'], 1.4, !BOT && (save.seenCut || 0) > 2);
+  if (!G || G.over) return;
+  G.capPlus = Math.min(30, (G.capPlus || 0) + 20); G.windT = G.t + 10;
+  for (const q of G.P) if (q.team === 0) q.en = Math.min(100, q.en + 30);
+  G.zone = Math.max(G.zone, 8); $('zone').classList.add('on'); banner('SECOND WIND!', 'small'); G.paused = false;
+}
 
 // ---------------------------------------------------------------- input: drag = run, tap = pass, flick = shoot
 let touch = null, steer = null;
@@ -175,6 +285,7 @@ function shoot(p, aimX, special, out) {                      // out is decided b
   atFeet(b, p, aimX, gy);
   const d = Math.hypot(aimX - b.x, gy - b.y) || 1, sp = special ? 36 : 26;
   b.owner = null; b.last = p; b.vx = (aimX - b.x) / d * sp; b.vy = (gy - b.y) / d * sp; b.vz = special ? 1.6 : 3; b.z = .2;
+  if (G.needle && G.needle.to === p) G.needle = null;
   b.shot = { by: p, out, special, aimX, gk, gy, reb: keeperDown(gk) > 0, assist: p.team === 0 && p !== G.hero && G.assistFrom === G.hero }; b.noPick = p; b.noPickT = 99; b.rolls = null;
   if (AUD) b.shot.k = { aimX: +aimX.toFixed(1), bx: +b.x.toFixed(1), by: +b.y.toFixed(1), px: +p.x.toFixed(1), py: +p.y.toFixed(1), vx: +b.vx.toFixed(1), vy: +b.vy.toFixed(1), t: +G.t.toFixed(1) };
   if (gk.stun > 0) gk.stun = Math.min(gk.stun, .15);   // a keeper on the ground scrambles up for the next shot (he is still not set: see keeperDown)
@@ -188,14 +299,16 @@ function shoot(p, aimX, special, out) {                      // out is decided b
 // The most you can get back (the cap) also shrinks as the match goes on, so it can't be refilled for free. Half-time gives +25.
 // Tired players (under 60) run slower and (under 45) lose points on every chance; specials need the energy they cost.
 const topSpeed = p => 5.2 + rv(p, 'speed') * .17;
-function speedOf(p) { return topSpeed(p) * (G.ball.owner === p ? .86 : 1) * (.62 + .38 * Math.min(1, p.en / 60)); }
+function speedOf(p) { return topSpeed(p) * (G.ball.owner === p ? .86 : 1) * (.62 + .38 * Math.min(1, p.en / 60)) * (p.slowT > G.t ? .78 : 1) * (p.team === 0 && G.windT > G.t ? 1.06 : 1) * (G.needle && G.needle.to === p && G.ball.owner !== p ? NEEDLE_BURST : 1); }
 const tiredPen = p => p.role === 'GK' || p.en >= 45 ? 0 : (45 - p.en) / 45 * .25;
-const capOf = p => p.role === 'GK' ? 100 : 100 - 30 * clamp(G.t / G.len, 0, 1) * clamp(1 - (rv(p, 'stamina') - 10) * .06, .5, 1.3);
+const capOf = p => p.role === 'GK' ? 100 : Math.min(100, 100 - 30 * clamp(G.t / G.len, 0, 1) * clamp(1 - (rv(p, 'stamina') - 10) * .06, .5, 1.3) + (p.team === 0 ? G.capPlus || 0 : 0));
 const effort = p => { const r = Math.hypot(p.vx, p.vy) / topSpeed(p); return r > .88 ? 'sprint' : r > .5 ? 'run' : 'rest'; };
 const sprintCost = p => clamp(1 + (rv(p, 'speed') - 10) * .04, .8, 1.5);   // a faster sprint burns more: SPEED and STAMINA pull against each other
 function stamRate(p, mode) {                                  // energy per second of match time
   const k = rv(p, 'stamina') - 10, drain = clamp(1 - k * .04, .55, 1.3);
-  return mode === 'sprint' ? -3.2 * drain * sprintCost(p) : mode === 'run' ? -.35 * drain : 2.6 * clamp(1 + k * .05, .6, 1.5);
+  if (p.team === 0 && G.windT > G.t && mode !== 'rest') return 0;   // SECOND WIND: nobody tires for 10 s
+  const td = TAC[tacOf(p.team)].drain;
+  return mode === 'sprint' ? -3.2 * drain * sprintCost(p) * td : mode === 'run' ? -.35 * drain * td : 2.6 * clamp(1 + k * .05, .6, 1.5) / Math.sqrt(td);
 }
 function moveTo(p, tx, ty, k = 1) {
   const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), v = speedOf(p) * k;
@@ -210,11 +323,13 @@ function shiftHome(p) {
   if (p.role === 'GK') return [clamp(b.x, GX - 3, GX + 3), p.hy];
   const U = y => p.team === 0 ? H - y : y, ub = U(b.y), uh = U(p.hy), L = p.role, holder = b.owner || b.last, att = !!holder && holder.team === p.team;
   let u;
-  if (att) u = L === 'FW' ? clamp(Math.max(ub + 13, uh + 4), 0, H - 13) : L === 'MF' ? clamp(Math.max(ub + 2, uh + (ub - 52.5) * .3), 0, H - 22) : clamp(ub - 22, uh, 58);
+  if (att) u = L === 'FW' ? clamp(Math.max(ub + 13, uh + 4), 0, H - 13) : L === 'MF' ? clamp(Math.max(ub + 2, uh + (ub - 52.5) * .3), 0, H - 22) : clamp(ub - 22, uh, tacOf(p.team) === 'att' ? 68 : 58);
   else u = L === 'DF' ? clamp(ub - 13, 7, uh + 20) : L === 'MF' ? clamp(ub - 6, 13, uh + 26) : clamp(ub + 1, 28, uh + 14);
-  if (p.team === 0) u += { att: 6, def: -6, bal: 0 }[PLAN.tactic] || 0;
+  u += TAC[tacOf(p.team)].line * (L === 'FW' ? .5 : 1);
   if (G.push === p.team && L !== 'GK') u += L === 'DF' ? 8 : 6;   // last-minute push (finalScene)
   let x = GX + (p.hx - GX) * (att && L !== 'DF' ? 1.15 : 1) + (b.x - GX) * .35;
+  if (att && p === G.mo && holder === G.hero && twinOpen() && U(holder.y) > 50) {   // Twin Drive (28 Nov): Mo arrives in support beside Kai
+    u = clamp(U(holder.y) - 5, 0, H - 8); x = holder.x + (holder.x > GX ? -9 : 9); return [clamp(x, 3, W - 3), clamp(U(u), 2, H - 2)]; }
   if (att && L === 'FW' && holder !== p && Math.abs(holder.x - GX) > 13 && U(holder.y) > 62) {   // a teammate is out wide near their box: strikers attack the box for a cross
     u = H - 11 - Math.abs(p.hx - GX) * .12; x = GX + (p.hx - GX) * .3 + (holder.x > GX ? -1.5 : 1.5); }
   return [clamp(x, 3, W - 3), clamp(U(u), 2, H - 2)];
@@ -223,10 +338,12 @@ function step(dt) {
   if (G.over) return;
   if (AUD) { for (const p of G.P) if (p.ax !== undefined && !G.afterCut && Math.hypot(p.x - p.ax, p.y - p.ay) > 2.5) audBad('teleport', { name: p.name, d: +Math.hypot(p.x - p.ax, p.y - p.ay).toFixed(1) }); G.afterCut = false; }
   const b = G.ball; dt *= G.slow;
-  G.t += dt; G.since += dt; if (G.zone > 0) addSp(dt * .4);   // Spirit comes back only from won duels and ZONE
+  G.t += dt; G.since += dt; if (G.zone > 0) addSp(dt * .4); oppTactics();   // Spirit comes back only from won duels and ZONE
   if (G.zone > 0 && (G.zone -= dt) <= 0) { G.zone = 0; $('zone').classList.remove('on'); }
   for (const tm of G.timers.filter(x => x.t <= G.t)) { G.timers.splice(G.timers.indexOf(tm), 1); tm.fn(); }
-  if (G.t >= G.len && !b.shot && !G.goalAnim && !G.paused) return finish();
+  if (G.t >= G.len && !b.shot && !G.goalAnim && !G.paused) {
+    if (G.opp.final && G.score[0] === G.score[1] && !G.pens) { if (!G.extra) return extraTime(); if (!G.pensOn) { G.pensOn = true; G.paused = true; return penalties(finish); } return; }
+    return finish(); }
   if (!G.half && G.t >= G.len / 2 && !b.shot && !G.goalAnim && !G.paused && !G.cutting && !G.want) return halfTime();
   if (G.oneTwo && G.t > G.oneTwo.until) G.oneTwo = null;
   if (b.owner && b.owner.team === 0) G.ctrl = b.owner;
@@ -309,7 +426,7 @@ function ballStep(dt) {
     return;
   }
   const sp = Math.hypot(b.vx, b.vy); if (sp > 0 && b.z <= 0) { const f = Math.exp(-1.1 * dt); b.vx *= f; b.vy *= f; if (sp < .4) b.vx = b.vy = 0; }
-  if (b.air && b.z <= 0) b.air = false;
+  if (b.air && b.z <= 0) { b.air = false; if (b.soft) { b.vx *= .15; b.vy *= .15; b.soft = false; } }   // a Needle Pass drops dead
   if (b.cross) {                                              // a cross dropping onto the man it was meant for: the header / volley decision
     const q = b.cross.to;
     if (!b.air) b.cross = null;
@@ -344,17 +461,26 @@ async function shotEnd(s) {
     const sp0 = Math.hypot(b.vx, b.vy) || 1; b.vx = b.vx / sp0 * 5; b.vy = b.vy / sp0 * 5; b.vz = 0; b.net = { gy: s.gy };   // same direction, into the net
     G.slow = .25; G.shake = .6; burst(b.x, s.gy, 40, '#fff', 10, .9);
     G.score[s.by.team]++;
-    if (s.by.team === 0) { if (s.by === G.hero) G.stat.goals++; else G.stat.assists += s.assist ? 1 : 0; G.stat.teamGoals = (G.stat.teamGoals || 0) + 1; snd('win'); buzz([40, 40, 80]); banner(s.special ? 'GOAL!!!' : 'GOAL!'); }
-    else { G.stat.against++; snd('lose'); banner(`${G.opp.short} SCORE`, 'small'); }
+    sfx('net', .7);
+    if (s.by.team === 0) { if (s.by === G.hero) G.stat.goals++; else G.stat.assists += s.assist ? 1 : 0; G.stat.teamGoals = (G.stat.teamGoals || 0) + 1; snd('win'); buzz([40, 40, 80]); banner(s.special ? 'GOAL!!!' : 'GOAL!');
+      sfx('cheer', .45); say(s.special ? 'c_special_goal' : pick(['c_goal1', 'c_goal2', 'c_goal3']), 2); window.CG && CG.happy();
+      if (s.by === G.hero && Math.random() < .3) later(2.2, () => say('k_goal', 1));
+      if (skyWall(s.gk) && !G.soraBeat) { G.soraBeat = true; later(1.2, () => toast('sora', 'SORA', 'Impressive.', 2600)); } }
+    else { G.stat.against++; snd('lose'); banner(`${G.opp.short} SCORE`, 'small'); say('c_against', 1);
+      if (s.by.name === 'Amir') later(1, () => toast('amir', 'AMIR', 'Too slow, too slow!', 2600)); }
     if (s.by.team === 0 && s.special && !save.firstSpecialGoal) { save.firstSpecialGoal = true; track('first_special', { m: G.m, sec: Math.round(G.t) }); }
     await wait(1900 / FAST);
     if (!G) return;
     G.slow = 1; G.goalAnim = false;
     if (G.afterGoal) { const f = G.afterGoal; G.afterGoal = null; f(); }
+    if (G.golden) { G.len = G.t; return; }                    // golden goal: the Final is decided
     if (G.t < G.len) cut(() => kickoff(1 - s.by.team));
     return;
   }
   G.slow = 1; G.afterGoal = null;
+  if (s.out === 'catch' || s.out === 'parry') { sfx('catch', .8); if (s.by.team === 0 && skyWall(s.gk) && !G.soraSaved) { G.soraSaved = true; later(.8, () => toast('sora', 'SORA', 'Too weak.', 2400)); }
+    else if (Math.random() < .45) say(s.by.team === 1 ? 'c_save2' : pick(['c_save1', 'c_save2']), 1); }
+  else if (s.out !== 'goal' && s.by.team === 0) sfx('groan', .35);
   if (s.out === 'parry') { b.vx = (b.x > GX ? 1 : -1) * rnd(5, 9); b.vy = (s.gy === 0 ? 1 : -1) * rnd(6, 10); b.vz = 2; b.noPick = s.gk; b.noPickT = .5; s.gk.stun = 1; if (!s.reb) { s.gk.downT = G.t; pop(s.gk.x, s.gk.y + (s.gy ? -2 : 2), 'PARRIED! KEEPER DOWN', '#fff'); } else { s.gk.downT = 0; pop(s.gk.x, s.gk.y + (s.gy ? -2 : 2), 'DOUBLE SAVE!', '#fff'); } burst(b.x, b.y, 16, '#fff', 6); }   // one rebound per attack
   else if (s.out === 'catch') { own(s.gk); pop(s.gk.x, s.gk.y + (s.gy ? -2 : 2), 'SAVED!', '#fff'); later(.9, () => { if (G.ball.owner === s.gk) distribute(s.gk); }); }
   else { pop(b.x, s.gy + (s.gy ? -2 : 2), 'WIDE!', '#ddd'); b.vx = b.vy = 0; G.goalKick = true;
@@ -404,7 +530,7 @@ function contactTackles(dt) {
         return;
       }
       if (G.tkCd <= 0 && G.since >= 1.2 && q.stun <= 0 && dist(q, c) < 2.6 && !foes(c).some(f => f.wind)) {
-        const ch = stealChance(q, c); audN('tackle_warned'); q.wind = { c, t: G.t + (q.face ? .5 : .65), ch };
+        const ch = stealChance(q, c); audN('tackle_warned'); { const wd = q.face ? diff().wind - .15 : diff().wind; q.wind = { c, t: G.t + wd, d: wd, ch }; }
         if (!G.windSeen) { G.windSeen = true; setHint('Tackle coming! Pass, shoot or run away before the ring closes.', 3500); }
       }
     }
@@ -416,7 +542,7 @@ function contactTackles(dt) {
     G.tkCd = q.team === 0 ? 1.5 : 2.4;
     const mult = q.team === 1 ? (q.face ? 1 : .75) : q === G.ctrl ? 1 : .6, ch = clamp((chance(q.st.tackle, c.st.dribble) - tiredPen(q) + tiredPen(c)) * mult, .05, .9);
     q.en = Math.max(0, q.en - 6);
-    if (Math.random() < ch) { own(q); c.stun = .9; burst(c.x, c.y, 10, '#c9b58a', 4); pop(q.x, q.y - 2, q.team === 0 ? `WON IT! ${Math.round(ch * 100)}%` : 'STOLEN!', q.team === 0 ? '#ffd23f' : '#ff6b6b'); if (q.team === 0) G.stat.free++; }
+    if (Math.random() < ch) { own(q); c.stun = .9; burst(c.x, c.y, 10, '#c9b58a', 4); pop(q.x, q.y - 2, q.team === 0 ? `WON IT! ${Math.round(ch * 100)}%` : 'STOLEN!', q.team === 0 ? '#ffd23f' : '#ff6b6b'); if (q.team === 0) G.stat.free++;  if (q.team === 0 && save.style === 'engine') addSp(6); }
     else { q.stun = .7; if (q === G.ctrl || c === G.ctrl) pop(c.x, c.y - 2, c.team === 0 ? 'SHRUGGED OFF!' : `MISSED ${Math.round(ch * 100)}%`, c.team === 0 ? '#ffd23f' : '#ddd'); }
     return;
   }
@@ -450,8 +576,14 @@ function cut(fn, ms = 480, keepPaused) {
   setTimeout(() => { if (G && !G.over) { fn(); G.afterCut = true; } }, d * .45);
   setTimeout(() => { if (!G) return; G.cutting = false; if (!keepPaused && !G.over && !G.plan) G.paused = false; }, d);
 }
+// the Final can't end level (28 Nov): 40 s of extra time where the next goal wins, then penalties
+function extraTime() {
+  G.extra = true; G.golden = true; G.len0 = G.len; G.len += 40; audN('extra_time'); snd('whistle'); banner('EXTRA TIME!', 'small'); say('c_extra', 2);
+  cut(() => { for (const p of G.P) { p.en = Math.min(100, p.en + 15); p.runTo = null; p.dash = null; p.wind = null; } kickoff(0); }, 1400);
+  later(.4, () => setHint('Extra time! The next goal wins the Final. Level after it: penalties.', 4500));
+}
 function halfTime() {                                        // the second half starts with their kickoff; everyone gets some breath back
-  G.half = true; audN('halftime'); snd('whistle'); banner('HALF-TIME', 'small'); G.ball.vx = G.ball.vy = 0;
+  G.half = true; audN('halftime'); snd('whistle'); banner('HALF-TIME', 'small'); say('c_half', 1); G.ball.vx = G.ball.vy = 0;
   cut(() => { for (const p of G.P) { p.en = Math.min(capOf(p), p.en + 25); p.runTo = null; p.dash = null; p.wind = null; } kickoff(1); }, 1400);
   later(.4, () => setHint('Half-time: everyone got their breath back (⚡+25). Their kickoff.', 3500));
 }
@@ -522,7 +654,7 @@ function tackleNow(p) {
   const c = G.ball.owner; if (!c || c.team === p.team || dist(p, c) > 3.2) return;
   const ch = clamp(chance(p.st.tackle, c.st.dribble) - (dist(p, c) > 1.6 ? .1 : 0) - tiredPen(p) + tiredPen(c), .05, .9);
   p.en = Math.max(0, p.en - 10); p.vx += (c.x - p.x) * 2; p.vy += (c.y - p.y) * 2; G.tkCd = 1.2;
-  if (Math.random() < ch) { own(p); c.stun = 1; burst(c.x, c.y, 12, '#c9b58a', 5); pop(p.x, p.y - 2, `WON IT! ${Math.round(ch * 100)}%`, '#ffd23f'); G.stat.free++; snd('win'); }
+  if (Math.random() < ch) { own(p); c.stun = 1; burst(c.x, c.y, 12, '#c9b58a', 5); pop(p.x, p.y - 2, `WON IT! ${Math.round(ch * 100)}%`, '#ffd23f'); G.stat.free++; snd('win'); if (save.style === 'engine') addSp(6); }
   else { p.stun = 1; pop(p.x, p.y - 2, `MISSED ${Math.round(ch * 100)}%`, '#ddd'); }
 }
 
@@ -532,7 +664,7 @@ function director() {
   if (b.shot) return;
   if (G.want) {                                               // PLAN: TAKE HIM ON / STOP HIM: the duel opens when they meet
     const w = G.want, ok = G.t < w.until && w.them.stun <= 0 && (w.kind === 'attack' ? b.owner === w.me : b.owner === w.them);
-    if (!ok) G.want = null; else if (dist(w.me, w.them) < 2.4) { audN('plan_duel_' + w.kind); G.want = null; return openScene(w.kind, { me: w.me, them: w.them }); }
+    if (!ok) G.want = null; else if (dist(w.me, w.them) < 2.4) { audN('plan_duel_' + w.kind); G.want = null; return openScene(w.kind, { me: w.me, them: w.them, auto: w.auto }); }
   }
   if (!G.finalDone && G.t > G.len - 13 && gap > 1.5) return finalScene();
   if (G.steerIn) {                                            // STEER IN (shot stop or PLAN): you run it in; the clock stops again for the shot
@@ -555,6 +687,7 @@ function director() {
   if (b.owner && b.owner.team === 1) {
     const car = b.owner;
     if ((distToGoal(car) < 22 || (car.aiShoot && distToGoal(car) < 28)) && angleOk(car) && G.t - (G.stealT || -9) > 2.5) { G.paused = true; G.since = 0; setTimeout(() => { if (G && !G.over) { G.paused = false; rivalShot(car, false); } }, 0); return; }
+    const h = G.hero; if (save.style === 'engine' && gap >= 5 && h.stun <= 0 && car.role !== 'GK' && dist(h, car) < 2.6) return openScene('defend', { me: h, them: car });   // the Engine's duel
     if (calm && c.stun <= 0 && dist(c, car) < 2.4) return openScene('defend', { me: c, them: car });
   }
   if (gap > G.nextForce) {                                   // play drifted: bring the decision to the player
@@ -580,10 +713,10 @@ function finalScene() {                                     // the last minute: 
   G.finalDone = true; audN('final_push');
   const diff = G.score[0] - G.score[1];
   if (diff <= 0) {                                            // level or behind: our team pushes up, and Spirit is topped up for a special
-    G.push = 0; G.sp = Math.max(G.sp, specCost()); banner('LAST CHANCE!', 'small');
+    G.push = 0; G.sp = Math.max(G.sp, specCost()); banner('LAST CHANCE!', 'small'); say('c_last', 2);
     setHint('Everyone forward! Your Spirit is full enough for a special.', 3500);
   } else {                                                    // ahead: they throw everyone forward, and you have to defend it for real
-    G.push = 1; banner('HOLD THE LEAD!', 'small');
+    G.push = 1; banner('HOLD THE LEAD!', 'small'); say('c_hold', 2);
     setHint('They are pushing everyone forward. Win the ball back!', 3500);
   }
 }
@@ -641,7 +774,7 @@ function draw() {
       c.font = `${p === G.hero ? 1.15 : .95}px Bangers, sans-serif`; c.textAlign = 'center'; c.fillStyle = p.team === 0 ? '#fff' : '#dfe8ff'; c.strokeStyle = '#000'; c.lineWidth = .25;
       const nm = (p === G.star ? '★ ' : '') + p.name.toUpperCase(); if (p === G.star) c.fillStyle = '#ffb36b'; c.strokeText(nm, 0, -r - .5); c.fillText(nm, 0, -r - .5);
     }
-    if (p.wind) { const u = clamp(1 - (p.wind.t - G.t) / .65, 0, 1); c.strokeStyle = '#ff3b3b'; c.lineWidth = .28; c.beginPath(); c.arc(0, 0, r + 2.2 - 1.6 * u, 0, 7); c.stroke();
+    if (p.wind) { const u = clamp(1 - (p.wind.t - G.t) / (p.wind.d || .65), 0, 1); c.strokeStyle = '#ff3b3b'; c.lineWidth = .28; c.beginPath(); c.arc(0, 0, r + 2.2 - 1.6 * u, 0, 7); c.stroke();
       const t = `⚠ TACKLE ${Math.round(p.wind.ch * 100)}%`; c.font = '1.25px Bangers, sans-serif'; c.textAlign = 'center'; const tw = c.measureText(t).width + .8, ty = -r - 2.6;
       c.fillStyle = 'rgba(0,0,0,.8)'; c.beginPath(); c.roundRect(-tw / 2, ty - 1.15, tw, 1.55, .4); c.fill(); c.fillStyle = '#ff5a5a'; c.fillText(t, 0, ty); }
     if (p.stun > 0) for (let i = 0; i < 3; i++) { const a = G.t * 6 + i * 2.1; c.fillStyle = '#ffd23f'; c.font = '.9px sans-serif'; c.fillText('★', Math.cos(a) * 1.2, -r - .2 + Math.sin(a) * .4); }
@@ -699,9 +832,9 @@ function hud() {
     const ours = free && b.owner === p && p.team === 0;
     G.tg = ours ? { s: stickyTarget('s', fwdFirst(p, AI.rankPass(p, 'pass')), now), l: stickyTarget('l', fwdLong(p, AI.rankPass(p, 'long')), now) } : null;
     const sp = G.tg && G.tg.s && (G.tgSel.sObj || {}).p;
-    const spec = ours && p === G.hero && G.since > .3 ? bestSpecial(p) : null; G.specKey = spec && spec.k;
-    setBtn('bSpec', !!spec, spec ? `${Math.round(spec.ch * 100)}% · ${Math.round(distToGoal(p))}m` : '');
-    if (spec) { const b = $('bSpec'), nm = SPECIALS[spec.k].name.split(' ')[0]; if (b.firstChild.textContent !== nm) b.firstChild.textContent = nm; b.classList.toggle('mt', spec.k === 'meteor'); }
+    const spec = free && G.since > .3 ? styleSpecial(p) : null; G.specKey = spec && spec.k; G.specBtn = spec;
+    setBtn('bSpec', !!spec, spec ? spec.sub : '');
+    if (spec) { const b = $('bSpec'); if (b.firstChild.textContent !== spec.label) b.firstChild.textContent = spec.label; b.classList.toggle('mt', spec.k === 'meteor'); b.classList.toggle('nd', spec.k === 'needle'); b.classList.toggle('cl', spec.k === 'clamp'); }
     setBtn('bShoot', ours && distToGoal(p) < 34 && angleOk(p), `${Math.round(clamp(shotChance(p, keeperOf(1), false) - tiredPen(p), .03, .9) * 100)}%${keeperDown(keeperOf(1)) ? ' · KEEPER DOWN' : ''}`);
     setBtn('bPass', ours && !!G.tg.s, G.tg && G.tg.s ? `→ ${G.tg.s.name}${sp ? ` ${Math.round(sp * 100)}%` : ''}` : '');
     const cr = ours ? crossOpts(p)[0] || null : null; G.crossT = cr;
@@ -711,7 +844,9 @@ function hud() {
     setBtn('bTackle', near, near ? `${Math.round(clamp(chance(p.st.tackle, car.st.dribble) - (dist(p, car) > 1.6 ? .1 : 0) - tiredPen(p) + tiredPen(car), .05, .9) * 100)}%${dist(p, car) > 3.2 ? ' · closer!' : ''}` : '', near && dist(p, car) > 3.2);
   }
   $('sc').textContent = `${save.name} ${G.score[0]} - ${G.score[1]} ${G.opp.short}`;
-  $('clock').textContent = `${Math.min(90, Math.floor(G.t / G.len * 90))}'`;
+  const tu = tacOf(0), tt = tacOf(1), te = $('tacs'), tx = (tu !== 'bal' ? `YOU ${TAC[tu].icon} ${TAC[tu].name}` : '') + (tu !== 'bal' && tt !== 'bal' ? ' · ' : '') + (tt !== 'bal' ? `${G.opp.short} ${TAC[tt].icon}${TAC[tt].name.slice(0, 3)}` : '') + (counterOn() ? ' · ⚡ COUNTER' : '');
+  if (te.textContent !== tx) { te.textContent = tx; te.style.display = tx ? 'block' : 'none'; }
+  $('clock').textContent = G.extra ? `${Math.min(120, 90 + Math.floor((G.t - G.len0) / 40 * 30))}' ET` : `${Math.min(90, Math.floor(G.t / G.len * 90))}'`;
   const bar = $('sp').firstElementChild, cost = specCost(), ready = G.sp >= cost;
   bar.style.width = (G.sp / G.spMax * 100) + '%'; bar.classList.toggle('ready', ready);
   const wins = Math.ceil((cost - G.sp) / spGain()), n = Math.floor(G.sp / cost);
@@ -736,7 +871,24 @@ const armed = id => G && !G.paused && performance.now() - ($(id).onAt || 0) > 35
 $('bShoot').onclick = () => { const p = G && G.ctrl; if (p && G.ball.owner === p && armed('bShoot')) { shootNow(p); G.stat.free++; } };
 $('bPass').onclick = () => { const p = G && G.ctrl; if (p && G.ball.owner === p && armed('bPass')) { const t = G.tg && G.tg.s; if (t) { pass(p, t); p.en = Math.max(0, p.en - 2); } } };
 $('bLong').onclick = () => { const p = G && G.ctrl; if (p && G.ball.owner === p && armed('bLong')) { if (G.crossT) { crossTo(p, G.crossT.q); G.stat.free++; return; } const t = G.tg && G.tg.l; if (t) passLong(p, t); } };
-$('bSpec').onclick = () => { const p = G && G.ctrl; if (p && G.ball.owner === p && armed('bSpec') && G.specKey) { G.stat.free++; openScene('shot', { me: p, them: keeperOf(1), auto: G.specKey }); } };
+$('bSpec').onclick = () => {
+  const sb = G && G.specBtn; if (!sb || !armed('bSpec')) return; G.stat.free++;
+  if (sb.k === 'needle') { const p = G.ctrl; if (G.ball.owner === p) openScene('needle', { me: p, them: sb.o.q }); }
+  else if (sb.k === 'clamp') { const car = G.ball.owner; if (car && car.team === 1) { G.ctrl = G.hero; G.ctrlLock = G.t + 4; G.want = { kind: 'defend', me: G.hero, them: car, until: G.t + 4, auto: 'clamp' }; pop(G.hero.x, G.hero.y - 2, 'IRON CLAMP!', '#8fd8ff'); } }
+  else { const p = G.ctrl; if (G.ball.owner === p) openScene('shot', { me: p, them: keeperOf(1), auto: sb.k }); }
+};
+// the in-play special button follows the style: Playmaker = NEEDLE PASS, Engine = IRON CLAMP on their carrier, everyone = the best special shot
+function styleSpecial(p) {
+  const b = G.ball, car = b.owner, cost = specCost();
+  if (car && car.team === 0 && car === p) {
+    if (needleOk(p) && G.sp >= cost && p.en >= EN.needle) { const o = needleOpts(p)[0]; if (o && o.shot >= .4 && (distToGoal(p) > 24 || o.shot > .55)) { if (!G.ndBtn) { G.ndBtn = 1; audN('needle_button'); } } if (o && o.shot >= .4 && (distToGoal(p) > 24 || o.shot > .55)) return { k: 'needle', label: 'NEEDLE', sub: `→ ${o.q.name} · then ${Math.round(o.shot * 100)}%`, o }; }
+    if (p === G.hero) { const s = bestSpecial(p); if (s) return { k: s.k, label: SPECIALS[s.k].name.split(' ')[0], sub: `${Math.round(s.ch * 100)}% · ${Math.round(distToGoal(p))}m` }; }
+    return null;
+  }
+  if (car && car.team === 1 && save.style === 'engine' && G.hero.stun <= 0 && dist(G.hero, car) < 12 && G.sp >= cost && G.hero.en >= EN.clamp && car.role !== 'GK')
+    return { k: 'clamp', label: 'CLAMP', sub: `${Math.round(clampCh(G.hero, car) * 100)}% · ${car.name}` };
+  return null;
+}
 function bestSpecial(p) {                                     // the in-play special button: the strongest special Kai can pay for from here
   if (distToGoal(p) > SPEC_RANGE || !specAngleOk(p)) return null;
   let best = null;
@@ -747,7 +899,7 @@ $('bTackle').onclick = () => { const p = G && G.ctrl; if (p && armed('bTackle'))
 let last = 0;
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000 || 0) * FAST * PACE; last = now;
-  if (G) { if (!G.paused) { step(dt); if (BOT) botFree(dt); } draw(); }
+  if (G) { if (!G.paused) { step(dt); if (BOT) botFree(dt); } if (!CINE.on || !CINE.covers) draw(); }   // a full-screen cut-in hides the pitch: skip drawing it
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

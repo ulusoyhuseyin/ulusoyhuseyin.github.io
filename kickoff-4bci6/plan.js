@@ -50,6 +50,11 @@ function planInfo() {
         : d0 > SPEC_RANGE ? `${d} m · get within ${SPEC_RANGE} m` : !specAngleOk(car) ? 'no angle · move inside' : null;
       return { k, cost, why, ch: why ? null : bonuses({ ch: shotChance(car, keeperOf(1), k), special: true, kind: 'shot' }, car).ch }; });
     if (car !== G.hero) info.specs = info.specs.slice(0, 1);
+    // ★ Best also weighs the specials and the Needle Pass (28 Nov), on the same scale as the AI's shot value
+    const sb = info.specs.filter(s => s.ch).sort((a, b) => b.ch - a.ch)[0], val = c => c * 2.2 + (1 - c) * .1 - .08;   // a little for the Spirit it costs
+    if (sb && val(sb.ch) > info.best.v) info.best = { kind: 'special', k: sb.k, ch: sb.ch, v: val(sb.ch) };
+    if (needleOk(car) && G.sp >= specCost()) { const n = needleOpts(car)[0]; if (n && n.p * val(n.shot) > info.best.v) info.best = { kind: 'needle', q: n.q, ch: n.p, shot: n.shot, v: n.p * val(n.shot) }; }
+    for (const m of info.marks) m.best = info.best.kind === m.kind && info.best.q === m.q;
     info.foe = foes(car).filter(f => f.role !== 'GK' && f.stun <= 0).sort((a, d) => dist(a, car) - dist(d, car))[0];
   } else if (info.mode === 'defend') {
     info.car = car;
@@ -63,7 +68,7 @@ function planBar() {
     b.innerHTML = `${label}<small>${sub}</small>`; if (cls) b.className = cls; b.disabled = !!off; b.dataset.n = n; if (k) b.dataset.k = k; b.onclick = fn; acts.appendChild(b); };
   acts.innerHTML = ''; const tg = $('plantg'); tg.innerHTML = ''; tg.style.display = info.mode === 'attack' && info.targets.length ? 'flex' : 'none';
   if (info.mode === 'attack') {
-    const car = info.car, bestTxt = info.best.kind === 'cross' ? `cross to ${info.best.q.name}` : info.best.kind === 'pass' || info.best.kind === 'long' ? `pass to ${info.best.q.name}` : info.best.kind === 'shoot' ? 'shoot' : info.best.kind === 'dribble' ? 'keep running' : 'hold it';
+    const car = info.car, bestTxt = info.best.kind === 'special' ? `${SPECIALS[info.best.k].name} ${Math.round(info.best.ch * 100)}%` : info.best.kind === 'needle' ? `NEEDLE PASS to ${info.best.q.name}` : info.best.kind === 'cross' ? `cross to ${info.best.q.name}` : info.best.kind === 'pass' || info.best.kind === 'long' ? `pass to ${info.best.q.name}` : info.best.kind === 'shoot' ? 'shoot' : info.best.kind === 'dribble' ? 'keep running' : 'hold it';
     const pct = p => `${Math.round(p * 100)}%`, d = Math.round(distToGoal(car)), sel = info.sel;
     $('planhint').innerHTML = PLAN.spot ? `Pass into space: <b>${pct(PLAN.spot.p)}</b> · ${PLAN.spot.who ? PLAN.spot.who.name + ' runs for it' : ''}. Tap the spot again to play it.`
       : sel ? `<b>${sel.q.name}</b> picked: ${sel.kind === 'long' ? 'LONG PASS' : 'PASS'} ${pct(sel.p)}. Tap him again to play it, or pick a button.`
@@ -78,8 +83,14 @@ function planBar() {
     else btn('LONG PASS', `into space · ${ls.who.name} ${pct(ls.p)}`, () => { PLAN.spot = null; planClose(); passSpace(car, ls.x, ls.y); G.stat.free++; }, 'lg', false, 'L');
     if (info.cross) btn('CROSS', `→ ${info.cross.q.name} ${pct(info.cross.p)} · header or volley`, () => { planClose(); audN('plan_cross'); crossTo(car, info.cross.q); G.stat.free++; }, 'lg', false, 'X');
     btn('SHOOT', info.shot !== null ? `${pct(info.shot)} · ${d} m${keeperDown(keeperOf(1)) ? ' · KEEPER DOWN' : ''}` : d >= 34 ? `${d} m · get closer` : 'no angle · move inside', () => { planClose(); shootNow(car); G.stat.free++; }, '', info.shot === null, 'K');
-    for (const s of info.specs) btn(car === G.hero ? SPECIALS[s.k].name : 'SPECIAL SHOT', s.ch ? `${pct(s.ch)} · ${s.cost} spirit · ${d} m` : s.why,
+    for (const s of info.specs) btn((info.best.kind === 'special' && info.best.k === s.k ? '★ ' : '') + (car === G.hero ? SPECIALS[s.k].name : 'SPECIAL SHOT'), s.ch ? `${pct(s.ch)} · ${s.cost} spirit · ${d} m` : s.why,
       () => { planClose(); openScene('shot', { me: car, them: keeperOf(1), auto: s.k }); }, 'sp' + (s.k === 'meteor' ? ' mt' : ''), !s.ch);
+    if (needleOk(car)) {                                      // NEEDLE PASS to the teammate you picked (or the best one)
+      const all = needleOpts(car, true), n = (sel && all.find(o => o.q === sel.q)) || all[0], cost = specCost();
+      const why = G.sp < cost ? `need ${cost} spirit · have ${Math.floor(G.sp)}` : car.en < EN.needle ? `too tired · need ⚡${EN.needle}` : !n ? 'nobody ahead of you' : sel && n.q !== sel.q ? `${sel.q.name} is behind you` : null;
+      btn((info.best.kind === 'needle' ? '★ ' : '') + 'NEEDLE PASS', why || `→ ${n.q.name} ${pct(n.p)} · then shot ~${pct(n.shot)}`, () => { planClose(); audN('plan_needle'); openScene('needle', { me: car, them: n.q, only: n.q, auto: 'needle' }); }, 'sp nd', !!why);
+    }
+    if (windOk()) windBtn(btn);
     btn('ONE-TWO', info.o2 ? `with ${info.o2.q.name} ${pct(info.o2.p)} · he plays it back` : info.o2why,
       () => { planClose(); audN('plan_onetwo'); oneTwo(car, info.o2.q); G.stat.free++; }, 'o2', !info.o2, 'O');
     if (info.steer) btn('STEER IN', `run closer · stops at ~${pct(info.steer)}`, () => { planClose(); audN('plan_steer'); steerIn(car); });
@@ -88,9 +99,21 @@ function planBar() {
     $('planhint').innerHTML = `Tap a teammate to control him. ${info.car.name} has the ball.`;
     if (info.tackle !== null) btn('STOP HIM', `${c.name} · ${Math.round(info.tackle * 100)}%`, () => { planClose(); G.want = { kind: 'defend', me: c, them: info.car, until: G.t + 4 }; G.ctrlLock = G.t + 4; });
     btn('PRESS!', 'two teammates hunt the ball', () => { G.pressT = G.t + 7; planClose(); pop(c.x, c.y - 2, 'PRESS!', '#ffd23f'); });
+    if (save.style === 'engine') {                            // IRON CLAMP: Kai runs at the carrier; the duel opens when he reaches him
+      const h = G.hero, car = info.car, cost = specCost(), d = dist(h, car);
+      const why = G.sp < cost ? `need ${cost} spirit · have ${Math.floor(G.sp)}` : h.en < EN.clamp ? `too tired · need ⚡${EN.clamp}` : car.role === 'GK' ? 'not on the keeper' : d > 16 ? `${h.name} is ${Math.round(d)} m away · max 16` : null;
+      btn('IRON CLAMP', why || `${h.name} goes for ${car.name} · ${Math.round(clampCh(h, car) * 100)}% · then COUNTER`,
+        () => { planClose(); audN('plan_clamp'); G.ctrl = h; G.ctrlLock = G.t + 5; G.want = { kind: 'defend', me: h, them: car, until: G.t + 5, auto: 'clamp' }; }, 'sp cl', !!why);
+      if (windOk()) windBtn(btn);
+    }
   } else $('planhint').textContent = 'The ball is loose. Tap a teammate to control him.';
   bar.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('sel', b.dataset.t === PLAN.tactic));
+  $('tacinfo').innerHTML = `${TAC_INFO[PLAN.tactic]}${tacOf(1) !== 'bal' ? ` · <b>${G.opp.short}: ${TAC[tacOf(1)].name}</b>` : ''}`;
   bar.classList.add('on');
+}
+function windBtn(btn) {
+  const used = G.windHalf === (G.half ? 2 : 1), why = used ? 'once per half' : G.sp < WIND_COST ? `need ${WIND_COST} spirit · have ${Math.floor(G.sp)}` : null;
+  btn('SECOND WIND', why || `team ⚡+30 · nobody tires for 10 s · ZONE · ${WIND_COST} spirit`, () => { planClose(); secondWind(); }, 'sp wd', !!why);
 }
 function planTap(sx, sy) {
   const w = toWorld(sx, sy), info = PLAN.info; if (!info) return;
@@ -108,7 +131,7 @@ function planTap(sx, sy) {
   } else if (ours && dist(ours, w) < 4) { G.ctrl = ours; G.ctrlLock = G.t + 4; snd('tick'); planBar(); }
 }
 $('planGo').onclick = () => planClose();
-document.querySelectorAll('#planbar [data-t]').forEach(b => b.onclick = () => { PLAN.tactic = b.dataset.t; planBar(); });
+document.querySelectorAll('#planbar [data-t]').forEach(b => b.onclick = () => { PLAN.tactic = b.dataset.t; audN('tac_' + b.dataset.t); snd('tick'); planBar(); });
 $('bPlan').onclick = () => (PLAN.on ? planClose() : planOpen());
 
 // the overlay, drawn in screen space on top of the pitch
@@ -202,10 +225,11 @@ function botFree(dt) {
     else if (r < .5 && on('bShoot')) $('bShoot').click();
     else if (r < .55 && on('bLong')) $('bLong').click();
     else if (r < .62 && on('bSpec')) $('bSpec').click();
-  } else if (r < .4 && on('bTackle')) $('bTackle').click();
+  } else if (r < .25 && on('bSpec')) $('bSpec').click(); else if (r < .5 && on('bTackle')) $('bTackle').click();
 }
 function botPlan() {                                          // the test robot in PLAN: buttons, picked targets, taps on teammates
   if (!BOT || !PLAN.on || !G) return;
+  if (Math.random() < .25) { const t = pick(['att', 'bal', 'def']); PLAN.tactic = t; audN('tac_' + t); }
   const r = Math.random(), ok = [...$('planacts').querySelectorAll('button')].filter(b => !b.disabled), chips = [...$('plantg').querySelectorAll('button')];
   if (r < .45 && ok.length) pick(ok).click();
   else if (r < .75 && chips.length) { pick(chips).click(); const ok2 = [...$('planacts').querySelectorAll('button')].filter(b => !b.disabled); if (ok2.length) pick(ok2).click(); }

@@ -40,8 +40,8 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 // ---------------------------------------------------------------- images
 const IMG = {};
 function load(k, src) { const i = new Image(); i.onload = () => { i.ok = true; }; i.src = src; IMG[k] = i; return i; }
-for (const k of ['kai', 'mo', 'ren', 'bruno', 'ito']) load('face_' + k, `img/face_${k}.jpg`);
-load('stadium', 'img/stadium.jpg'); load('rain', 'img/bg_rain.jpg'); load('school', 'img/bg_school.jpg');
+for (const k of ['kai', 'mo', 'ren', 'bruno', 'ito', 'amir', 'sora']) load('face_' + k, `img/face_${k}.jpg`);
+load('stadium', 'img/stadium.jpg'); load('rain', 'img/bg_rain.jpg'); load('school', 'img/bg_school.jpg'); load('sand', 'img/bg_sand.jpg'); load('final', 'img/bg_final.jpg');
 
 // round face token (pre-rendered once per face + ring colour) for the pitch and the clash
 const TOK = new Map();
@@ -59,15 +59,89 @@ function token(face, ring, label, fill) {
   c.restore(); TOK.set(key, o); return o;
 }
 
-// ---------------------------------------------------------------- sound: a tiny quiet synth (the owner dislikes noise: soft levels, no crowd loop)
-let AC = null, MUTE = false;
-try { MUTE = localStorage.getItem('ss.mute') === '1'; } catch (e) {}
-function snd(kind) {
-  if (MUTE) return;
+// ---------------------------------------------------------------- sound (28 Nov): music, sampled effects and voices, each with its own switch.
+// The owner dislikes noise: soft levels, no crowd loop, the music ducks under voices. Files in audio/ (made locally, see ../audio/).
+// Everything is optional: a missing or slow file is skipped, never waited for. CrazyGames' mute suspends the AudioContext (cg.js).
+let AC = null, MUTE = false, SFXG = null, VOG = null, MUSG = null;
+const AUD_CFG = { music: true, sfx: true, voice: true };
+try { Object.assign(AUD_CFG, JSON.parse(localStorage.getItem('ss.audio')) || {}); if (localStorage.getItem('ss.mute') === '1') { AUD_CFG.music = AUD_CFG.sfx = AUD_CFG.voice = false; localStorage.removeItem('ss.mute'); } } catch (e) {}
+const AUD_VOL = { music: .3, sfx: .6, voice: 1 };
+function audioCtx() {
+  if (AC) return AC;
   try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    const t = AC.currentTime, g = AC.createGain(); g.connect(AC.destination);
-    const tone = (f, d, l, v, type = 'sine') => { const o = AC.createOscillator(), gg = AC.createGain(); o.type = type; o.frequency.value = f; o.connect(gg); gg.connect(AC.destination);
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(AC.destination);   // nothing ever gets loud
+    for (const k of ['sfx', 'voice', 'music']) { const g = AC.createGain(); g.gain.value = AUD_CFG[k] ? AUD_VOL[k] : 0; g.connect(comp); if (k === 'sfx') SFXG = g; else if (k === 'voice') VOG = g; else MUSG = g; }
+  } catch (e) { AC = null; }
+  return AC;
+}
+function audioSet(k, on) {
+  AUD_CFG[k] = !!on; try { localStorage.setItem('ss.audio', JSON.stringify(AUD_CFG)); } catch (e) {}
+  const g = { sfx: SFXG, voice: VOG, music: MUSG }[k]; if (g && AC) g.gain.setTargetAtTime(on ? AUD_VOL[k] : 0, AC.currentTime, .05);
+  if (k === 'music') { if (on) music(MUS.want, true); else musicStop(); }
+}
+MUTE = !AUD_CFG.sfx;
+const BUF = {}, BUFP = {};
+function loadBuf(path) {                                     // fetch + decode once; resolves null on any failure
+  if (path in BUFP) return BUFP[path];
+  return BUFP[path] = (async () => { try { if (!audioCtx()) return null; const r = await fetch(path); if (!r.ok) return null; const a = await r.arrayBuffer();
+    return BUF[path] = await new Promise((ok, no) => AC.decodeAudioData(a, ok, no)); } catch (e) { return null; } })();
+}
+function playBuf(path, gainNode, vol = 1, rate = 1) {
+  const b = BUF[path]; if (!b || !AC || !gainNode) return null;
+  try { if (AC.state === 'suspended' && !window.CG_MUTED) AC.resume(); const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(gainNode); s.start(); return s; } catch (e) { return null; }
+}
+const SFX_FILES = ['kick', 'whistle', 'net', 'cheer', 'groan', 'catch', 'clash', 'impact', 'whoosh'];
+const SFX_MAP = { kick: ['kick', .55], boom: ['impact', .7], swoosh: ['whoosh', .35], whistle: ['whistle', .32] };   // synth kinds that have a sampled sound
+function sfx(name, vol = 1, rate) { if (!AUD_CFG.sfx) return; const p = `audio/sfx/${name}.m4a`; if (!BUF[p]) { loadBuf(p); return; } playBuf(p, SFXG, vol, rate || 1 + rnd(-.04, .04)); }
+// voices: one at a time; a higher priority line cuts a lower one; lines naming the hero are skipped if the player renamed him
+const VO = { cur: null, pri: 0, until: 0 };
+function say(id, pri = 1, maxWait = 1500) {
+  if (!id || !AUD_CFG.voice || !audioCtx()) return;
+  const p = `audio/vo/${id}.m4a`, t0 = performance.now();
+  const go = () => {
+    const now = performance.now(); if (now - t0 > maxWait) return;
+    if (VO.cur && now < VO.until && pri <= VO.pri) return;
+    if (VO.cur) try { VO.cur.stop(); } catch (e) {}
+    const s = playBuf(p, VOG, 1, 1); if (!s) return;
+    VO.cur = s; VO.pri = pri; VO.until = now + BUF[p].duration * 1000;
+    if (MUSG && AUD_CFG.music) { MUSG.gain.setTargetAtTime(AUD_VOL.music * .4, AC.currentTime, .08); MUSG.gain.setTargetAtTime(AUD_VOL.music, AC.currentTime + BUF[p].duration, .3); }
+  };
+  if (BUF[p]) go(); else loadBuf(p).then(b => b && go());
+}
+const prefetchVO = ids => { if (AUD_CFG.voice && audioCtx()) ids.forEach(id => id && loadBuf(`audio/vo/${id}.m4a`)); };
+const named = (id, text) => (save.name === 'KAI' || !/\bKai\b/.test(text)) ? id : null;   // voiced lines say "Kai"
+// music: streamed <audio> through the music gain (iPhones ignore <audio>.volume), crossfaded; stingers play once
+const MUS = { el: null, name: null, want: null };
+function music(name, force) {
+  MUS.want = name; if (!AUD_CFG.music || !audioCtx() || (!force && MUS.name === name)) return;
+  const old = MUS.el; MUS.name = name;
+  if (old) { const o = old; o.g.gain.setTargetAtTime(0, AC.currentTime, .35); setTimeout(() => { try { o.pause(); } catch (e) {} }, 1500); }
+  if (!name) { MUS.el = null; return; }
+  try {
+    const el = new Audio(`audio/music/${name}.m4a`); el.loop = !/^(victory|defeat)$/.test(name); el.preload = 'auto'; el.crossOrigin = 'anonymous';
+    const src = AC.createMediaElementSource(el), g = AC.createGain(); g.gain.value = 0; src.connect(g); g.connect(MUSG); el.g = g;
+    g.gain.setTargetAtTime(1, AC.currentTime + .05, .4); MUS.el = el;
+    const p = el.play(); if (p && p.catch) p.catch(() => {});
+    if (!el.loop) el.onended = () => { if (MUS.el === el) { MUS.name = null; music(MUS.after || 'calm'); } };
+  } catch (e) {}
+}
+function musicStop() { const o = MUS.el; MUS.el = null; MUS.name = null; if (o) { try { o.g.gain.setTargetAtTime(0, AC.currentTime, .2); setTimeout(() => o.pause(), 600); } catch (e) {} } }
+function sting(name, after) { MUS.after = after; music(name, true); }
+// browsers start sound only after a tap: unlock on the first one, start the wanted music, preload the effects
+addEventListener('pointerdown', function unlock() {
+  if (!audioCtx()) return; try { if (AC.state === 'suspended' && !window.CG_MUTED) AC.resume(); } catch (e) {}
+  if (!unlock.done) { unlock.done = true; SFX_FILES.forEach(n => loadBuf(`audio/sfx/${n}.m4a`)); if (MUS.want && !MUS.name) music(MUS.want); }
+}, true);
+addEventListener('keydown', () => { if (!AC) { audioCtx(); SFX_FILES.forEach(n => loadBuf(`audio/sfx/${n}.m4a`)); if (MUS.want && !MUS.name) music(MUS.want); } }, true);
+document.addEventListener('visibilitychange', () => { if (!AC) return; try { if (document.hidden) AC.suspend(); else if (!window.CG_MUTED) AC.resume(); } catch (e) {} });
+function snd(kind) {
+  if (!AUD_CFG.sfx) return;
+  const smp = SFX_MAP[kind]; if (smp && BUF[`audio/sfx/${smp[0]}.m4a`]) return sfx(smp[0], smp[1]);
+  try {
+    if (!audioCtx()) return;
+    const t = AC.currentTime, g = AC.createGain(); g.connect(SFXG);
+    const tone = (f, d, l, v, type = 'sine') => { const o = AC.createOscillator(), gg = AC.createGain(); o.type = type; o.frequency.value = f; o.connect(gg); gg.connect(SFXG);
       gg.gain.setValueAtTime(0, t + d); gg.gain.linearRampToValueAtTime(v, t + d + .01); gg.gain.exponentialRampToValueAtTime(.001, t + d + l); o.start(t + d); o.stop(t + d + l + .02); };
     if (kind === 'kick' || kind === 'boom') {
       const o = AC.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(kind === 'boom' ? 120 : 160, t);
@@ -110,5 +184,5 @@ function track(ev, data, force) {                          // force = the player
   const row = { ts: new Date().toISOString(), pid: PID, sid: SID, where: 'striker', ev, sec: Math.round((Date.now() - T0) / 1000), data: data || {} };
   let log = []; try { log = JSON.parse(LS.get('ss.log')) || []; } catch (e) {}
   log.push(row); LS.set('ss.log', JSON.stringify(log.slice(-500)));
-  if (navigator.sendBeacon && !navigator.webdriver && !/^(localhost|127\.|0\.0\.0\.0|192\.168\.|$)/.test(location.hostname)) { try { navigator.sendBeacon(TRACK_URL, JSON.stringify(row)); } catch (e) {} }
+  if (TRACK_URL && navigator.sendBeacon && !navigator.webdriver && !/^(localhost|127\.|0\.0\.0\.0|192\.168\.|$)/.test(location.hostname)) { try { navigator.sendBeacon(TRACK_URL, JSON.stringify(row)); } catch (e) {} }
 }

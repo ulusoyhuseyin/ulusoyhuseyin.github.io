@@ -12,7 +12,7 @@
 const AI = (() => {
   const atkGoalY = team => team === 0 ? 0 : H, ownGoalY = team => team === 0 ? H : 0;
   const prog = (team, y) => team === 0 ? 1 - y / H : y / H;                 // 0 = own goal line, 1 = the goal you attack
-  const iq = team => team === 1 ? (G.opp.iq || .7) : .8;
+  const iq = team => team === 1 ? (G.iq || G.opp.iq || .7) : .8;
   const iqOf = p => p.team === 1 && p.face ? 1 : iq(p.team);     // named rivals (Bruno, later Ren and Sora) always play their best (owner, 24 Nov)
   function posValue(team, x, y) {
     const d = Math.hypot(x - GX, atkGoalY(team) - y);
@@ -46,7 +46,12 @@ const AI = (() => {
     const d = Math.hypot(x - GX, atkGoalY(q.team) - y), gk = keeperOf(1 - q.team);
     const fake = { x, y, team: q.team }; if (d > 28 || !angleOk(fake)) return 0;
     const kd = keeperDown(gk);   // a keeper on the ground after a parry: they shoot on the rebound too
-    return clamp(chance(q.st.shoot ?? G.L, (gk.st.catch ?? G.L) + 2.5) - Math.max(0, d - 13) * .018 - anglePen(fake) + kd, .03, .8 + kd / 2);
+    // the same modifiers as the real odds (28 Nov): both tactics, Sora's Sky Wall, our counter, and a rival's special while he can still use it,
+    // so Ren with Frost Spiral ready shoots from further out, and stops trying once it's used up
+    let c = chance(q.st.shoot ?? G.L, (gk.st.catch ?? G.L) + 2.5) - Math.max(0, d - 13) * .018 - anglePen(fake) + kd + tacShot(fake);
+    if (q.team === 0) { if (skyWall(gk)) c -= skyPen(); if (counterOn()) c += COUNTER_BONUS; }
+    else { const rs = RIVAL_SP[q.name]; if (rs && rs.pen && rivalCan(q)) c += rs.pen * .8; }
+    return clamp(c, .03, .85 + kd / 2);
   }
   function holdValue(q, x, y) {                               // having the ball as q at (x, y): position, space, or the shot from there
     return Math.max(posValue(q.team, x, y) - pressure(q.team, x, y) * .18, xg(q, x, y) * 2.2);
@@ -129,6 +134,7 @@ const AI = (() => {
       const behind = (p.team === 0 ? p.y - p.spot[1] : p.spot[1] - p.y) > 4;   // a forward run to get ahead of the ball is run hard
       return moveTo(p, p.spot[0], p.spot[1], p.en < 30 ? .5 : behind ? .95 : .75);
     }
+    if (p === G.hero && save.style === 'engine' && car.role !== 'GK' && dist(p, car) < 22 && p.en > 30) return moveTo(p, car.x, car.y + (p.team === 0 ? -1.5 : 1.5), .97);   // the Engine hunts the ball
     const job = G.jobs && G.jobs.get(p);
     if (job === 'press') return moveTo(p, car.x, car.y + (p.team === 1 ? -1 : 1), .98);
     if (job) { const g = ownGoalY(p.team), dx = GX - job.x, dy = g - job.y, d = Math.hypot(dx, dy) || 1; return moveTo(p, job.x + dx / d * 2.2, job.y + dy / d * 2.2, p.en < 30 ? .6 : .85); }

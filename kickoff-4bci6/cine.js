@@ -6,11 +6,11 @@
 const CINE = { on: false, skip: false, skippable: false };
 addEventListener('pointerdown', () => { if (CINE.on && CINE.skippable) CINE.skip = true; }, true);
 function cine(dur, draw, skippable) {
-  CINE.on = true; CINE.skip = false; CINE.skippable = !!skippable;
+  CINE.on = true; CINE.covers = false; CINE.skip = false; CINE.skippable = !!skippable; CINE.dur = dur; CINE.t0 = performance.now(); CINE.frames = 0; CINE.err = null;
   return new Promise(res => {
     const t0 = performance.now();
     const f = now => {
-      let t = (now - t0) / 1000; if (CINE.skip) t = dur;
+      let t = (now - t0) / 1000; if (CINE.skip) t = dur; CINE.frames++; CINE.lastT = t;
       fx.setTransform(DPR, 0, 0, DPR, 0, 0); fx.clearRect(0, 0, CW, CH);
       draw(fx, Math.min(1, t / dur), t);
       if (t < dur) requestAnimationFrame(f); else { fx.clearRect(0, 0, CW, CH); CINE.on = false; res(); }
@@ -63,7 +63,7 @@ function ballArt(c, x, y, r, sq, spin) {
 
 // ---------------------------------------------------------------- technique D
 const KEYS = { k1: { foot: [.8, .9] }, k2: { foot: [.7, .8] }, k3: { foot: [.963, .356] }, k4: { foot: [.7, .9] } };
-for (const k in KEYS) { const i = new Image(); i.onload = () => { i.ok = true; i.sil = silhouettes(i); }; i.src = `img/${k}.png`; KEYS[k].img = i; }
+for (const k in KEYS) { const i = new Image(); i.onload = () => { i.ok = true; i.sil = silhouettes(i); }; i.src = `img/${k}.webp`; KEYS[k].img = i; }
 function silhouettes(img) {                                  // black and white versions of a cut-out, for impact frames
   const out = {};
   for (const col of ['#000', '#fff']) {
@@ -80,9 +80,20 @@ function keyArt(c, k, cx, by, h, rot = 0, sil) {             // draw key pose k 
   const fx0 = x + K.foot[0] * w, fy0 = y + K.foot[1] * h;
   return [cx + fx0 * Math.cos(rot) - fy0 * Math.sin(rot), by + fx0 * Math.sin(rot) + fy0 * Math.cos(rot)];
 }
+// the cut-in background, blurred and darkened once per image (29 Nov): a full-screen canvas blur on every frame made cut-ins stutter on
+// slow phones, and Safari ignores ctx.filter. A quarter-size copy, scaled up, is itself the blur; the darkening is a fill on top.
+const BLUR = new Map();
+function blurred(img) {
+  let o = BLUR.get(img); if (o) return o;
+  o = document.createElement('canvas'); o.width = Math.max(1, Math.round(img.width / 4)); o.height = Math.max(1, Math.round(img.height / 4)); o.ok = true;
+  const c = o.getContext('2d'); if ('filter' in c) c.filter = 'blur(1px) saturate(1.2)';
+  c.drawImage(img, 0, 0, o.width, o.height); c.filter = 'none'; c.fillStyle = 'rgba(0,0,0,.38)'; c.fillRect(0, 0, o.width, o.height);
+  BLUR.set(img, o); return o;
+}
 function cineBg(c, focus, extra) {
+  CINE.covers = true;                                         // opaque, full screen: the pitch under it need not be drawn
   const img = (G && G.bgImg && G.bgImg.ok) ? G.bgImg : IMG.stadium;
-  if (img.ok) { c.filter = 'blur(4px) brightness(.62) saturate(1.2)'; drawArtIn(c, img, -60, -60, CW + 120, CH + 120, focus, 1.25, false); c.filter = 'none'; }
+  if (img.ok) drawArtIn(c, blurred(img), -60, -60, CW + 120, CH + 120, focus, 1.25, false);
   else { c.fillStyle = '#102030'; c.fillRect(-60, -60, CW + 120, CH + 120); }
   c.fillStyle = extra || 'rgba(30,0,10,.3)'; c.fillRect(-60, -60, CW + 120, CH + 120);
 }
@@ -125,7 +136,7 @@ function dPhase(c, t, ts, st, name, skippable) {             // one frame of the
         const k0 = (t - TI) / (T3 - TI), k = Math.max(0, (k0 - .1) / .9), bx = foot[0] + ballR + easeOut(k) * CW * (portrait ? .75 : 1.2), byy = foot[1] - easeOut(k) * CH * (portrait ? .5 : .35);
         trail.push([bx, byy]); while (trail.length > 16) trail.shift();
         c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; const tail = [[foot[0] + ballR, foot[1]], ...trail];
-        for (const [wk, col] of [[2.2, 'rgba(255,80,0,.45)'], [1.4, 'rgba(255,170,30,.7)'], [.6, 'rgba(255,245,200,.9)']])
+        for (const [wk, col] of st.cols ? [[2.2, st.cols[1] + '77'], [1.4, st.cols[1] + 'bb'], [.6, st.cols[0] + 'ee']] : [[2.2, 'rgba(255,80,0,.45)'], [1.4, 'rgba(255,170,30,.7)'], [.6, 'rgba(255,245,200,.9)']])
           for (let i = 1; i < tail.length; i++) { c.strokeStyle = col; c.lineWidth = ballR * wk * i / tail.length; c.beginPath(); c.moveTo(...tail[i - 1]); c.lineTo(...tail[i]); c.stroke(); }
         c.globalCompositeOperation = 'source-over';
         ballArt(c, bx, byy, ballR, k0 < .1 ? .62 : 1, ts * 40);
@@ -134,13 +145,13 @@ function dPhase(c, t, ts, st, name, skippable) {             // one frame of the
     } else {                                                   // 4. landing
       const k = (t - T3) / (1 - T3), x = CW * .5;
       speedLines(c, -60, 0, CW + 120, CH, 40, '#fff', ts * .5, -1);
-      c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,140,0,.6)'; c.lineWidth = ballR * 1.2; c.lineCap = 'round';
+      c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = st.cols ? st.cols[1] + '99' : 'rgba(255,140,0,.6)'; c.lineWidth = ballR * 1.2; c.lineCap = 'round';
       c.beginPath(); c.moveTo(-20, CH * .45); c.lineTo(CW + 20, CH * .08); c.stroke(); c.restore();
       c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(x, gy, h * .25, h * .03, 0, 0, 7); c.fill();
       keyArt(c, 'k4', x, gy + (1 - easeOut(Math.min(1, k * 4))) * -h * .12, h * .95);
     }
     c.restore();
-    if (t > TI) moveName(c, name + '!', (t - TI) / (1 - TI), CW / 2, CH * (portrait ? .13 : .14), Math.min(CW * .14, CH * .12, 84));
+    if (t > TI) moveName(c, name + '!', (t - TI) / (1 - TI), CW / 2, CH * (portrait ? .13 : .14), Math.min(CW * .14, CH * .12, 84), st.cols);
     if (t > .97) { c.fillStyle = `rgba(255,255,255,${(t - .97) * 33})`; c.fillRect(0, 0, CW, CH); }
     if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
   }
@@ -208,8 +219,8 @@ function faceShot(c, key, k, ts, name) {
     if (k < .08) { c.fillStyle = `rgba(255,150,0,${1 - k / .08})`; c.fillRect(0, 0, CW, CH); }
   }
 }
-async function techDFull(name, skippable) {
-  const st = { trail: [], boomed: false };
+async function techDFull(name, skippable, cols) {
+  const st = { trail: [], boomed: false, cols };
   const SEG = [['f', 'side', .8], ['d', 0, .2, .55], ['f', 'eyes', .6], ['d', .2, .42, .5], ['d', .42, .78, .95], ['f', 'shout', .7], ['d', .78, 1, .5]];
   const total = SEG.reduce((a, s) => a + s[s.length - 1], 0);
   snd('swoosh'); let lastSeg = -1;
@@ -226,7 +237,7 @@ async function techDFull(name, skippable) {
 
 // ---------------------------------------------------------------- Ren's FROST SPIRAL (rival special, aimed at your goal): face shot → impact → kick + ice spiral
 const REN = { foot: [.02, .22] };
-{ const i = new Image(); i.onload = () => { i.ok = true; i.sil = silhouettes(i); }; i.src = 'img/ren_kick.png'; REN.img = i; }
+{ const i = new Image(); i.onload = () => { i.ok = true; i.sil = silhouettes(i); }; i.src = 'img/ren_kick.webp'; REN.img = i; }
 load('ren_fs', 'img/ren_fs.jpg');
 async function techRen(name, skippable) {
   const SEG = [.8, .16, 1.25, .35], total = SEG.reduce((a, b) => a + b, 0), shards = [];
@@ -331,5 +342,31 @@ async function techStar(name, p, cols, kind, skippable) {
     moveName(c, name + '!', k, CW / 2, CH * (portrait ? .13 : .14), Math.min(CW * .13, CH * .12, 80), cols);
     if (k > .9) { c.fillStyle = `rgba(255,250,220,${(k - .9) * 8})`; c.fillRect(0, 0, CW, CH); }
     if (skippable && k < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
+  }, skippable);
+}
+
+// ---------------------------------------------------------------- TWIN DRIVE (28 Nov): Kai and Mo slam in from both sides, then one strike together
+async function techTwin(name, skippable) {
+  const cols = ['#fff2f2', '#ff5a5a', '#3a0b0b'], st = { trail: [], boomed: false, cols }, TF = 1.1, TS = 1.25, total = TF + TS;
+  snd('swoosh'); let boomed = false;
+  await cine(total, (c, t, ts) => {
+    const at = t * total;
+    if (at < TF) {
+      const k = at / TF, portrait = CH > CW, ph = portrait ? CH * .3 : CH * .44, sk = CW * .08;
+      if (k > .42 && !boomed) { boomed = true; snd('boom'); buzz(60); }
+      cineBg(c, [.5, .5], 'rgba(40,0,0,.5)');
+      focusLines(c, CW / 2, CH / 2, 60, Math.min(CW, CH) * .25, '#fff', .35);
+      for (const [face, side, y0] of [['kai', -1, CH * (portrait ? .14 : .06)], ['mo', 1, CH * (portrait ? .54 : .5)]]) {
+        const kk = easeOut(Math.min(1, k / .3)), off = (1 - kk) * side * CW * 1.2;
+        const pts = [off - sk, y0 + sk * .5, off + CW + sk, y0 - sk * .3, off + CW + sk, y0 + ph - sk * .3, off - sk, y0 + ph + sk * .5];
+        c.save(); panel(c, pts); c.clip(); c.fillStyle = cols[2]; c.fillRect(-20, y0 - sk, CW + 40, ph + sk * 2);
+        drawArtIn(c, IMG['face_' + face], off, y0 - sk, CW, ph + sk * 2, [.5, .45], 1.05 + k * .2, side > 0);
+        c.restore(); c.save(); panel(c, pts); c.lineWidth = 6; c.strokeStyle = '#000'; c.stroke(); c.lineWidth = 2; c.strokeStyle = cols[1]; c.stroke(); c.restore();
+      }
+      if (k > .42) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.max(0, 1 - (k - .42) * 2);
+        c.fillStyle = cols[1]; c.beginPath(); c.arc(CW / 2, CH / 2, (k - .42) * Math.max(CW, CH), 0, 7); c.fill(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+      if (k > .3) moveName(c, 'TOGETHER!', (k - .3) / .7, CW / 2, CH * .5, Math.min(CW * .12, CH * .1, 70), cols);
+    } else dPhase(c, lerp(.42, 1, (at - TF) / TS), ts, st, name, skippable);
+    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
   }, skippable);
 }

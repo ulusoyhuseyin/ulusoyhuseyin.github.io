@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#071209">
-<title>Striker Spirit (preview)</title>
+<title>Striker Spirit</title>
 <link href="fonts/fonts.css" rel="stylesheet">
 <style>
   :root { --red: #e23b3b; --gold: #ffd23f; --ink: #0d1117; --cream: #fff7e6; --ice: #8fd8ff; }
@@ -81,6 +81,11 @@
   #planbar .tac { display: flex; gap: 4px; justify-content: center; align-items: center; font-size: 12px; flex-wrap: wrap; }
   #planbar .tac button { font-size: 15px; padding: 5px 9px; background: #1b2a38; }
   #planbar .tac button.sel { background: #fff; color: #000; }
+  #tacinfo { margin: 4px 0 0; font-size: 11.5px; text-align: center; opacity: .85; } #tacinfo b { color: #ffd23f; }
+  #planacts button.nd, #opts button.sp.nd, #acts #bSpec.nd { background: linear-gradient(135deg, #0f5a2a, #3ad36b); }
+  #planacts button.cl, #opts button.sp.cl, #acts #bSpec.cl { background: linear-gradient(135deg, #0e2c55, #3a9bff); }
+  #planacts button.wd { background: linear-gradient(135deg, #06331f, #1fbf7a); }
+  #tacs { font-size: 12px; background: rgba(10,14,20,.75); border-radius: 8px; padding: 1px 8px; display: none; }
   #planbar .tac #planGo { background: var(--gold); color: #000; font-size: 19px; padding: 5px 16px; margin-left: 6px; }
   #zone { position: fixed; inset: 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 4px #ffd23f, inset 0 0 50px rgba(255,210,63,.55); opacity: 0; transition: opacity .4s; }
   #zone.on { opacity: 1; animation: glow .5s infinite alternate; }
@@ -148,6 +153,21 @@
   .btn.alt { background: #2b3a4c; color: #fff; box-shadow: 0 4px 0 #111a24; font-size: 19px; padding: 9px 18px; }
   .link { background: none; border: 0; color: #fff; opacity: .55; text-decoration: underline; font-size: 13px; padding: 6px; }
   .small { font-size: 13px; opacity: .7; }
+  .setrow { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; align-items: center; font-size: 12px; }
+  .setrow > span { opacity: .6; margin-right: 2px; }
+  .setrow button { background: #1c2733; color: #cfd8e3; border: 1px solid #ffffff2a; border-radius: 16px; padding: 5px 11px; font-size: 12px; font-weight: 600; }
+  .setrow button.on { background: #ffd23f; color: #111; border-color: #ffd23f; }
+  #cups { font-size: 22px; letter-spacing: 2px; min-height: 0; }
+  #daily .btn { font-size: 18px; padding: 8px 16px; background: linear-gradient(#7dff9a, #2fbf5a); box-shadow: 0 4px 0 #11602a; }
+  .penrow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: min(440px, 92vw); }
+  .penrow .btn { font-size: 19px; padding: 10px 4px; } .penrow .btn small { display: block; font-size: 15px; opacity: .85; } .penrow .btn.spx { grid-column: 1 / -1; background: linear-gradient(135deg, #ffb000, #ff5a00); }
+  .champ { font-size: 86px; line-height: 1; filter: drop-shadow(0 6px 0 #000); animation: pulse .8s infinite alternate; }
+  .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 11; }
+  .seasonmap { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 4px 0; }
+  .seasonmap span { width: 46px; height: 46px; border-radius: 50%; border: 3px solid #ffffff33; background: #1c2733 center/cover; display: flex; align-items: flex-end; justify-content: center; font-size: 11px; font-weight: 700; position: relative; }
+  .seasonmap span.w { border-color: #7dff9a; } .seasonmap span.l { border-color: #ff8a7a; } .seasonmap span.d { border-color: #ffd23f; } .seasonmap span.now { border-color: #fff; box-shadow: 0 0 0 3px #ffd23f; }
+  .seasonmap span i { position: absolute; bottom: -8px; background: #000c; border-radius: 6px; padding: 0 4px; font-style: normal; }
+  #opts button.meteor { background: linear-gradient(135deg, #3b1a8f, #00b7ff); } #opts button.twin { background: linear-gradient(135deg, #5a0f0f, #c23030); } #opts button.phoenix { background: linear-gradient(135deg, #5a1a00, #ff7a1a); } #opts button.galaxy { background: linear-gradient(135deg, #1a0b45, #8a4dff); }
   .grade { font-family: Bangers, sans-serif; font-size: 96px; line-height: 1; color: #fff; -webkit-text-stroke: 3px #000; text-shadow: 0 5px 0 #000; animation: slamIn .6s cubic-bezier(.2, 1.6, .4, 1) both .5s; }
   .grade.S { color: var(--gold); } .grade.A { color: #ff9b3f; } .grade.B { color: #8fd8ff; }
   @keyframes slamIn { 0% { transform: scale(3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
@@ -216,6 +236,7 @@
 <div id="zone"></div>
 <div id="hud">
   <div id="score" class="bang"><span id="sc"></span><span class="t" id="clock"></span></div>
+  <div id="tacs"></div>
   <div id="sp"><i></i><b><span>SPIRIT</span><span id="spt"></span></b></div>
 </div>
 <div id="hint"></div>
@@ -226,17 +247,21 @@
 <div id="banner"></div>
 <button id="bPlan">⏸ PLAN<small>stop &amp; decide</small></button>
 <div id="planbar"><h4>⏸ PLAN · TIME STOPPED</h4><p id="planhint"></p><div id="plantg"></div><div id="planacts"></div>
-  <div class="tac">TEAM <button data-t="def">DEFEND</button><button data-t="bal">BALANCED</button><button data-t="att">ATTACK</button><button id="planGo">▶ PLAY</button></div></div>
+  <div class="tac">TEAM <button data-t="def">🛡️ DEFEND</button><button data-t="bal">BALANCED</button><button data-t="att">⚔️ ATTACK</button><button id="planGo">▶ PLAY</button></div><p id="tacinfo"></p></div>
 
 <div class="screen on" id="title">
   <h1 class="bang">STRIKER<br>SPIRIT</h1>
-  <p class="bang" style="font-size:22px;color:#8fd8ff;letter-spacing:1px">FIRST SEASON · PREVIEW</p>
+  <p class="bang" id="tseason" style="font-size:22px;color:#8fd8ff;letter-spacing:1px">FIRST SEASON</p>
   <img class="face-big" src="img/face_kai.jpg" alt="" style="border-color:var(--red)">
+  <div id="cups"></div>
   <button class="btn" id="play">KICK OFF</button>
+  <div id="daily"></div>
   <button class="btn alt" id="trainBtn" style="display:none"></button>
   <p class="small" id="tsub"></p>
+  <div class="setrow" id="diffrow"></div><p class="small" id="diffinfo" style="margin-top:-6px;font-size:11.5px"></p>
+  <div class="setrow" id="audrow"></div>
   <div id="consentBox"></div>
-  <button class="link" id="reset">start a new season</button>
+  <button class="link" id="reset">new career (try another style)</button>
 </div>
 <div class="screen" id="result"></div>
 <div class="screen" id="pick"></div>
