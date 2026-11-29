@@ -119,6 +119,11 @@
   #opts button .n { font-family: Bangers, sans-serif; letter-spacing: 1px; font-size: 21px; line-height: 1; display: block; padding-right: 54px; }
   #opts button .p { position: absolute; right: 8px; top: 6px; font-family: Bangers, sans-serif; font-size: 26px; letter-spacing: 0; }
   #opts button small { display: block; font-size: 11.5px; opacity: .8; margin-top: 3px; line-height: 1.25; padding-right: 4px; }
+  #hud, #hint, #pl, #acts, #toast, #scene, #bPlan, #planbar, .screen { zoom: var(--uiz, 1); }
+  body.kb #acts button[data-k] { position: relative; }        /* #bPlan is fixed already: its badge sits on it too */
+  body.kb #acts button[data-k]::after, body.kb #bPlan::after, body.kb #opts button[data-n]::after { content: attr(data-k); position: absolute; top: -7px; left: -7px; font: 700 10px/1 system-ui, sans-serif;
+    letter-spacing: 0; color: #000; background: #e8eef5; border: 1.5px solid #000; border-radius: 5px; padding: 2px 4px; pointer-events: none; }
+  body.kb #opts button[data-n]::after { content: attr(data-n); top: auto; left: auto; right: 6px; bottom: 8px; font-size: 11px; }
   #opts button .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: currentColor; }
   #opts button.sp { background: linear-gradient(135deg, #b3102b, #ff7a00); grid-column: 1 / -1; }
   #opts button.sp .n { font-size: 26px; }
@@ -241,11 +246,11 @@
 </div>
 <div id="hint"></div>
 <div id="pl"><div id="plf"></div><div id="pli"><b id="pln"></b><span id="pls"></span><div id="ple"><i></i></div><span id="plr"></span></div></div>
-<div id="acts"><button id="bSpec">COMET<small></small></button><button id="bLong">LONG<small></small></button><button id="bPass">PASS<small></small></button><button id="bShoot">SHOOT<small></small></button><button id="bTackle">TACKLE<small></small></button></div>
+<div id="acts"><button id="bSpec" data-k="C">COMET<small></small></button><button id="bLong" data-k="L">LONG<small></small></button><button id="bPass" data-k="J">PASS<small></small></button><button id="bShoot" data-k="K">SHOOT<small></small></button><button id="bTackle" data-k="H">TACKLE<small></small></button></div>
 <div id="toast"><img alt=""><div><b></b><span></span></div></div>
 <div id="scene"><div class="vs"><div class="f" id="fl"></div><h3 class="bang" id="st"></h3><div class="f them" id="fr"></div></div><p id="shint"></p><div id="opts"></div></div>
 <div id="banner"></div>
-<button id="bPlan">⏸ PLAN<small>stop &amp; decide</small></button>
+<button id="bPlan" data-k="SPACE">⏸ PLAN<small>stop &amp; decide</small></button>
 <div id="planbar"><h4>⏸ PLAN · TIME STOPPED</h4><p id="planhint"></p><div id="plantg"></div><div id="planacts"></div>
   <div class="tac">TEAM <button data-t="def">🛡️ DEFEND</button><button data-t="bal">BALANCED</button><button data-t="att">⚔️ ATTACK</button><button id="planGo">▶ PLAY</button></div><p id="tacinfo"></p></div>
 

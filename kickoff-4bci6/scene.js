@@ -52,6 +52,7 @@ function bonuses(o, actor) {                                 // visible boosts a
   o.ch = clamp(o.ch + add, .05, o.special ? .95 : .92); o.tags = tags; return o;
 }
 const RING_BONUS = { perfect: .15, good: .07, miss: 0 };
+let RING_END = 0;                                            // a late SPACE meant for the ring must not open PLAN (29 Nov)
 
 // ---------------------------------------------------------------- building the scene
 function openScene(kind, cx) {
@@ -158,7 +159,7 @@ function showScene(kind, cx, title, sub, hint, opts) {
   faceDiv($('fl'), cx.me); faceDiv($('fr'), cx.them);
   const box = $('scene'), row = $('opts'); row.innerHTML = '';
   for (const o of opts) {
-    const b = document.createElement('button'); b.className = o.cls || ''; b.disabled = !!o.disabled;
+    const b = document.createElement('button'); b.className = o.cls || ''; b.disabled = !!o.disabled; b.dataset.n = row.children.length + 1;   // key 1-9 picks it
     const pc = o.noRoll ? '' : Math.round(o.ch * 100) + '%', col = o.ch >= .65 ? '#7dff9a' : o.ch >= .45 ? '#ffd23f' : '#ff8a7a';
     b.innerHTML = `<span class="n">${o.name}</span>${o.noRoll ? `<span class="p" style="color:#9fe">${o.show || 'SAFE'}</span>` : `<span class="p" style="color:${col}">${pc}</span>`}` +
       `<small>${o.sub}${o.en ? ` · <b style="color:#9dffb0">⚡−${o.en}</b>` : o.key === 'hold' ? ' · <b style="color:#9dffb0">⚡+10</b>' : ''}${(o.tags || []).map(t => `<span class="tag">${t}</span>`).join('')}${o.tired ? ` · too tired: need ⚡${o.en}` : o.disabled ? ` · need ${o.cost}` : ''}</small>` +
@@ -358,14 +359,14 @@ function clash(o, me, them) {
         c.save(); panel(c, pts); c.lineWidth = 5; c.strokeStyle = '#000'; c.stroke(); c.lineWidth = 2; c.strokeStyle = side ? '#8fd8ff' : '#ff5a4a'; c.stroke(); c.restore();
         // name + power number
         const tx = side ? off + CW * .06 : off + CW * .94, al = side ? 'left' : 'right';
-        c.textAlign = al; c.font = `${Math.min(30, CW * .07)}px Bangers, sans-serif`; c.lineWidth = 5; c.strokeStyle = '#000'; c.fillStyle = '#fff';
+        c.textAlign = al; c.font = `${Math.min(30, CW * .07) * UIZ}px Bangers, sans-serif`; c.lineWidth = 5; c.strokeStyle = '#000'; c.fillStyle = '#fff';
         const nm = side && o.kind === 'save' ? them.name.toUpperCase() : p.name.toUpperCase();
         c.strokeText(nm, tx, y + bandH * .32); c.fillText(nm, tx, y + bandH * .32);
         let n;
         if (fin) { const u = clamp((t - fin.t) / .35, 0, 1); n = Math.round(lerp(side ? numThem : numMe, side ? fin.b : fin.a, u)); }
         else { n = Math.round(Math.min(t / T, 1) * (side ? 55 : 60) + Math.sin(t * 30 + side) * 3); side ? (numThem = n) : (numMe = n); }
         const hide = shot && side;                              // a shot's result is revealed by the ball, not the number
-        c.font = `${Math.min(64, CW * .15)}px Bangers, sans-serif`; c.lineWidth = 7;
+        c.font = `${Math.min(64, CW * .15) * UIZ}px Bangers, sans-serif`; c.lineWidth = 7;
         c.fillStyle = side ? '#8fd8ff' : '#ffd23f'; const txt = hide ? '?' : String(Math.max(0, n));
         c.strokeText(txt, tx, y + bandH * .78); c.fillText(txt, tx, y + bandH * .78);
       }
@@ -379,27 +380,27 @@ function clash(o, me, them) {
         c.strokeStyle = q === 'perfect' ? '#ffd23f' : q ? '#fff' : '#ff9b3f'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, Math.max(4, rr), 0, 7); c.stroke();
         ballArt(c, cx, cy, R * .45, 1, t * 4);
         c.globalAlpha = 1;
-        if (!q) { c.font = `${firstRings || tut ? 22 : 30}px Bangers, sans-serif`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000'; c.fillStyle = '#fff';
-          const tx = firstRings || tut ? 'TAP when the ring hits the circle!' : 'TAP!'; c.strokeText(tx, cx, cy - R * 1.6); c.fillText(tx, cx, cy - R * 1.6); }
+        if (!q) { c.font = `${(firstRings || tut ? 22 : 30) * UIZ}px Bangers, sans-serif`; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000'; c.fillStyle = '#fff';
+          const tx = firstRings || tut ? (KB() ? 'CLICK or SPACE when the ring hits the circle!' : 'TAP when the ring hits the circle!') : KB() ? 'SPACE!' : 'TAP!'; c.strokeText(tx, cx, cy - R * 1.6); c.fillText(tx, cx, cy - R * 1.6); }
       }
       if (q) {                                                  // ring feedback, then the result slam
         const u = t - fin.t;
-        c.textAlign = 'center'; c.font = `${q === 'perfect' ? 44 : 28}px Bangers, sans-serif`; c.lineWidth = 6; c.strokeStyle = '#000';
+        c.textAlign = 'center'; c.font = `${(q === 'perfect' ? 44 : 28) * UIZ}px Bangers, sans-serif`; c.lineWidth = 6; c.strokeStyle = '#000';
         c.fillStyle = q === 'perfect' ? '#ffd23f' : q === 'good' ? '#fff' : '#ff9b8a';
         const ty = cy - R * 1.6 - Math.min(u, .3) * 30; c.strokeText(msg, cx, ty); c.fillText(msg, cx, ty);
-        if (q !== 'miss') { c.font = '16px system-ui'; c.lineWidth = 4; c.strokeText(`+${Math.round(RING_BONUS[q] * 100)}% chance`, cx, ty + 24); c.fillText(`+${Math.round(RING_BONUS[q] * 100)}% chance`, cx, ty + 24); }
+        if (q !== 'miss') { c.font = `${16 * UIZ}px system-ui`; c.lineWidth = 4; c.strokeText(`+${Math.round(RING_BONUS[q] * 100)}% chance`, cx, ty + 24); c.fillText(`+${Math.round(RING_BONUS[q] * 100)}% chance`, cx, ty + 24); }
         if (u > .38) {
           const s = clamp((u - .38) / .12, 0, 1), sc = 2.6 - 1.6 * easeOut(s);
           const word = shot ? (o.special ? 'FIRE!' : 'SHOOT!') : win ? (o.ch < .5 ? 'UPSET!' : o.kind === 'save' ? 'SAVE!' : 'WIN!') : (o.kind === 'save' ? 'BEATEN...' : 'LOST!');
           if (!played) { played = true; if (!shot) { sfx('clash', .5); snd(win ? 'win' : 'lose'); buzz(win ? 40 : 15); } else snd('kick'); }
           c.save(); c.translate(cx, cy); c.rotate(-.08); c.scale(sc, sc);
-          c.font = `${Math.min(CW * .2, 110)}px Bangers, sans-serif`; c.lineWidth = 10; c.strokeStyle = '#000';
+          c.font = `${Math.min(CW * .2, 110) * UIZ}px Bangers, sans-serif`; c.lineWidth = 10; c.strokeStyle = '#000';
           c.fillStyle = shot ? '#ffd23f' : win ? (o.ch < .5 ? '#ff9b3f' : '#ffd23f') : '#9aa7b5';
           const sh2 = s < 1 ? 0 : (u < .62 ? (1 - (u - .5) / .12) * 6 : 0); c.translate(rnd(-sh2, sh2), rnd(-sh2, sh2));
           c.strokeText(word, 0, 0); c.fillText(word, 0, 0); c.restore();
           if (o.ch < .5 && win && !shot && u < .9) { c.globalCompositeOperation = 'lighter'; focusLines(c, cx, cy, 40, R * 2, '#ffb000', .5); c.globalCompositeOperation = 'source-over'; }
         }
-        if (u > (shot ? .75 : 1.05)) { done = true; removeEventListener('pointerdown', onTap, true); removeEventListener('keydown', onKey, true); c.clearRect(0, 0, CW, CH); res({ q, win }); return; }
+        if (u > (shot ? .75 : 1.05)) { done = true; RING_END = performance.now(); removeEventListener('pointerdown', onTap, true); removeEventListener('keydown', onKey, true); c.clearRect(0, 0, CW, CH); res({ q, win }); return; }
       }
       requestAnimationFrame(f);
     };

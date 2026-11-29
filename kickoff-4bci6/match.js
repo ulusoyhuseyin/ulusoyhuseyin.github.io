@@ -29,7 +29,7 @@ const OPPS = [
     P: [['GK', 'Pike', 1, { catch: 1 }], ['DF1', 'Ivo', 2, { tackle: .5 }], ['DF2', 'Bram', 3, { tackle: .5 }], ['DF3', 'Oren', 4, { tackle: 1 }], ['DF4', 'Finn', 5, { speed: 1 }],
       ['MF1', 'Cal', 6, { pass: 1, dribble: 1.5 }], ['MF2', 'Vik', 10, { pass: 1.5, dribble: 1.5, tackle: .5 }], ['MF3', 'Noah', 8, { tackle: 1 }],
       ['FW1', 'Rhys', 11, { shoot: 2, dribble: 1.5, speed: 1.5 }], ['FW2', 'Zane', 7, { shoot: 3, dribble: 1.5, speed: 1.5 }], ['FW3', 'Kit', 9, { shoot: 2, dribble: 2, speed: 1.5 }]] },
-  { name: 'Iron Valley', short: 'IRV', col: '#5d6773', gk: '#e9e9e9', bg: 'rain', len: 120, iq: .85, adj: 0, flav: { tackle: 1 }, boss: 'Bruno', tac: 'def',
+  { name: 'Iron Valley', short: 'IRV', col: '#5d6773', gk: '#e9e9e9', bg: 'rain', len: 120, iq: .85, adj: 0, flav: { tackle: 1 }, boss: 'Bruno', tac: 'def', tag: 'the Wall',
     P: [['GK', 'Holt', 1, { catch: 2.5 }], ['DF1', 'Flint', 2, { tackle: 1 }], ['DF2', 'Bruno', 5, { tackle: 9, dribble: -1, speed: -1.5, stamina: 4 }, 'bruno'], ['DF3', 'Gage', 4, { tackle: 1.5 }], ['DF4', 'Stone', 3, { tackle: 1, speed: 1 }],
       ['MF1', 'Mace', 6, { tackle: 1 }], ['MF2', 'Rook', 8, { pass: 1.5, dribble: 2, tackle: 1 }], ['MF3', 'Pierce', 7, { pass: 1, dribble: 1 }],
       ['FW1', 'Cole', 11, { shoot: 2, dribble: 1.5, speed: 1 }], ['FW2', 'Dax', 9, { shoot: 3.5, dribble: 2.5, speed: 1.5 }], ['FW3', 'Vance', 10, { shoot: 2, dribble: 1.5 }]] },
@@ -514,7 +514,7 @@ function banner(text, cls) { const el = $('banner'); el.innerHTML = `<span class
 const stealChance = (q, c) => clamp((chance(q.st.tackle, c.st.dribble) - tiredPen(q) + tiredPen(c)) * (q.face ? 1 : .75), .05, .9);
 function contactTackles(dt) {
   const b = G.ball, c = b.owner; G.tkCd -= dt;
-  if (!c || b.shot || G.tut) return;
+  if (!c || b.shot || G.tut || c.role === 'GK') return;      // a keeper holding the ball can't be tackled (29 Nov: it showed NaN% and could never succeed anyway)
   if (c.team === 0) {                                          // a tackle on YOU is never a surprise: the defender winds up (red ring + his chance),
     for (const q of foes(c)) {                                 // you get ~0.6 s to pass, shoot or run; he only wins it if he is still on you
       if (q.role === 'GK') continue;
@@ -651,7 +651,7 @@ function aerial(q) {                                           // the cross reac
   G.paused = true; G.since = 0; setTimeout(() => { if (G && !G.over) { G.paused = false; rivalShot(q, false); } }, 0);   // their header: your keeper decides
 }
 function tackleNow(p) {
-  const c = G.ball.owner; if (!c || c.team === p.team || dist(p, c) > 3.2) return;
+  const c = G.ball.owner; if (!c || c.team === p.team || c.role === 'GK' || dist(p, c) > 3.2) return;
   const ch = clamp(chance(p.st.tackle, c.st.dribble) - (dist(p, c) > 1.6 ? .1 : 0) - tiredPen(p) + tiredPen(c), .05, .9);
   p.en = Math.max(0, p.en - 10); p.vx += (c.x - p.x) * 2; p.vy += (c.y - p.y) * 2; G.tkCd = 1.2;
   if (Math.random() < ch) { own(p); c.stun = 1; burst(c.x, c.y, 12, '#c9b58a', 5); pop(p.x, p.y - 2, `WON IT! ${Math.round(ch * 100)}%`, '#ffd23f'); G.stat.free++; snd('win'); if (save.style === 'engine') addSp(6); }
@@ -840,7 +840,8 @@ function hud() {
     const cr = ours ? crossOpts(p)[0] || null : null; G.crossT = cr;
     const lb = $('bLong'), lt = cr ? 'CROSS' : 'LONG'; if (lb.firstChild.textContent !== lt) lb.firstChild.textContent = lt;
     setBtn('bLong', ours && (!!cr || !!G.tg.l), cr ? `${cr.q.name} ${Math.round(cr.p * 100)}%` : G.tg && G.tg.l ? `${G.tg.l.name} ${Math.round(longChance(p) * 100)}%` : '');
-    const car = b.owner, near = free && car && car.team === 1 && p.team === 0 && p.role !== 'GK' && p.stun <= 0 && dist(p, car) < 7;
+    const car = b.owner, near = free && car && car.team === 1 && car.role !== 'GK' && p.team === 0 && p.role !== 'GK' &&   // a keeper with the ball in his hands can't be tackled (29 Nov: the button showed NaN%)
+       p.stun <= 0 && dist(p, car) < 7;
     setBtn('bTackle', near, near ? `${Math.round(clamp(chance(p.st.tackle, car.st.dribble) - (dist(p, car) > 1.6 ? .1 : 0) - tiredPen(p) + tiredPen(car), .05, .9) * 100)}%${dist(p, car) > 3.2 ? ' · closer!' : ''}` : '', near && dist(p, car) > 3.2);
   }
   $('sc').textContent = `${save.name} ${G.score[0]} - ${G.score[1]} ${G.opp.short}`;

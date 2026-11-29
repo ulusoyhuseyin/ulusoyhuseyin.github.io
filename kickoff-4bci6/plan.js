@@ -58,7 +58,7 @@ function planInfo() {
     info.foe = foes(car).filter(f => f.role !== 'GK' && f.stun <= 0).sort((a, d) => dist(a, car) - dist(d, car))[0];
   } else if (info.mode === 'defend') {
     info.car = car;
-    info.tackle = c.role !== 'GK' && dist(c, car) < 6 ? clamp(chance(c.st.tackle, car.st.dribble) - tiredPen(c) + tiredPen(car), .05, .9) : null;
+    info.tackle = c.role !== 'GK' && car.role !== 'GK' && dist(c, car) < 6 ? clamp(chance(c.st.tackle, car.st.dribble) - tiredPen(c) + tiredPen(car), .05, .9) : null;
   }
   return info;
 }
@@ -176,11 +176,11 @@ function drawPlan(c) {
       pill(c, x, y - 26, `PASS HERE ${Math.round(sp.p * 100)}% · tap again`, col, true); }
   } else {
     if (info.car) { const [x, y] = W2S(info.car.x, info.car.y), [gx, gy] = W2S(GX, H); c.strokeStyle = 'rgba(255,90,90,.7)'; c.lineWidth = 3; c.setLineDash([10, 8]);
-      c.beginPath(); c.moveTo(x, y); c.lineTo(gx, gy); c.stroke(); c.setLineDash([]); pill(c, x, y - 28, `${info.car.name.toUpperCase()} · DRI ${Math.round(info.car.st.dribble)}`, '#ff8a7a'); }
+      c.beginPath(); c.moveTo(x, y); c.lineTo(gx, gy); c.stroke(); c.setLineDash([]); pill(c, x, y - 28, `${info.car.name.toUpperCase()} · ${info.car.role === 'GK' ? 'KEEPER' : `DRI ${Math.round(info.car.st.dribble)}`}`, '#ff8a7a'); }
     for (const q of G.P) if (q.team === 0 && q.role !== 'GK') {
       const [x, y] = W2S(q.x, q.y), me = q === G.ctrl;
       c.strokeStyle = me ? '#ffd23f' : `rgba(255,255,255,${.4 + .4 * pulse})`; c.lineWidth = me ? 3 : 2; c.beginPath(); c.arc(x, y, 22, 0, 7); c.stroke();
-      if (!me) pill(c, x, y - 30, `${q.name} · TKL ${Math.round(q.st.tackle)} · ⚡${Math.round(q.en)}`, '#cfe');
+      if (!me) pill(c, x, y - 30, `${q.name} · ${q.role === 'GK' ? `CATCH ${Math.round(q.st.catch)}` : `TKL ${Math.round(q.st.tackle)}`} · ⚡${Math.round(q.en)}`, '#cfe');
     }
   }
   c.restore();
@@ -197,10 +197,16 @@ function keySteer() {
 }
 addEventListener('keydown', e => {
   if (e.target && /TEXTAREA|INPUT/.test(e.target.tagName)) return;
+  const scr = document.querySelector('.screen.on');              // menus (29 Nov): Enter / Space = the main button, or the next story line
+  if (scr && ['Enter', 'Space', 'NumpadEnter'].includes(e.code) && !e.repeat && !['feedback', 'pick'].includes(scr.id)) {   // a style is never picked blindly
+    e.preventDefault(); if (document.activeElement && document.activeElement.tagName === 'BUTTON' && scr.contains(document.activeElement)) { document.activeElement.click(); return; }
+    if (scr.id === 'story') { scr.click(); return; }
+    const b = [...scr.querySelectorAll('.btn:not(.alt)')].find(x => !x.disabled && x.offsetParent); if (b) b.click(); return;
+  }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'].includes(e.code)) { HELD.add(e.code); keySteer(); e.preventDefault(); return; }
   const scene = document.querySelector('#scene.on');
   if (scene && /^Digit[1-9]$/.test(e.code)) { const b = scene.querySelectorAll('#opts button')[+e.code.slice(5) - 1]; if (b && !b.disabled) b.click(); return; }
-  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); if (PLAN.on) planClose(); else planOpen(); return; }
+  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); if (PLAN.on) planClose(); else if (performance.now() - RING_END > 700) planOpen(); return; }
   if (PLAN.on) {                                              // in PLAN: 1-7 pick a button; J/L/K/O = pass / long / shoot / one-two; Tab = next teammate
     if (e.code === 'Tab') { e.preventDefault(); const t = PLAN.info && PLAN.info.targets; if (t && t.length) { const i = t.findIndex(o => o.q === PLAN.sel); PLAN.sel = t[(i + 1) % t.length].q; snd('tick'); planBar(); } return; }
     const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : null, acts = $('planacts');

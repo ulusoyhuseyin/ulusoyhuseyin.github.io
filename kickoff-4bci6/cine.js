@@ -5,6 +5,8 @@
 
 const CINE = { on: false, skip: false, skippable: false };
 addEventListener('pointerdown', () => { if (CINE.on && CINE.skippable) CINE.skip = true; }, true);
+addEventListener('keydown', e => { if (CINE.on && CINE.skippable && ['Space', 'Enter', 'Escape'].includes(e.code)) { CINE.skip = true; e.preventDefault(); } }, true);
+const skipTxt = () => KB() ? 'click or SPACE to skip' : 'tap to skip';
 function cine(dur, draw, skippable) {
   CINE.on = true; CINE.covers = false; CINE.skip = false; CINE.skippable = !!skippable; CINE.dur = dur; CINE.t0 = performance.now(); CINE.frames = 0; CINE.err = null;
   return new Promise(res => {
@@ -153,7 +155,7 @@ function dPhase(c, t, ts, st, name, skippable) {             // one frame of the
     c.restore();
     if (t > TI) moveName(c, name + '!', (t - TI) / (1 - TI), CW / 2, CH * (portrait ? .13 : .14), Math.min(CW * .14, CH * .12, 84), st.cols);
     if (t > .97) { c.fillStyle = `rgba(255,255,255,${(t - .97) * 33})`; c.fillRect(0, 0, CW, CH); }
-    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
+    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText(skipTxt(), CW - 12, CH - 16); }
   }
 }
 
@@ -231,7 +233,7 @@ async function techDFull(name, skippable, cols) {
     if (i !== lastSeg) { lastSeg = i; if (s[0] === 'f') { snd(s[1] === 'shout' ? 'boom' : 'swoosh'); if (s[1] === 'shout') buzz(80); } }
     if (s[0] === 'f') faceShot(c, s[1], k, ts, name);
     else dPhase(c, lerp(s[1], s[2], k), ts, st, name, skippable);
-    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
+    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText(skipTxt(), CW - 12, CH - 16); }
   }, skippable);
 }
 
@@ -341,7 +343,7 @@ async function techStar(name, p, cols, kind, skippable) {
     c.restore();
     moveName(c, name + '!', k, CW / 2, CH * (portrait ? .13 : .14), Math.min(CW * .13, CH * .12, 80), cols);
     if (k > .9) { c.fillStyle = `rgba(255,250,220,${(k - .9) * 8})`; c.fillRect(0, 0, CW, CH); }
-    if (skippable && k < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
+    if (skippable && k < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText(skipTxt(), CW - 12, CH - 16); }
   }, skippable);
 }
 
@@ -367,6 +369,6 @@ async function techTwin(name, skippable) {
         c.fillStyle = cols[1]; c.beginPath(); c.arc(CW / 2, CH / 2, (k - .42) * Math.max(CW, CH), 0, 7); c.fill(); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
       if (k > .3) moveName(c, 'TOGETHER!', (k - .3) / .7, CW / 2, CH * .5, Math.min(CW * .12, CH * .1, 70), cols);
     } else dPhase(c, lerp(.42, 1, (at - TF) / TS), ts, st, name, skippable);
-    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText('tap to skip', CW - 12, CH - 16); }
+    if (skippable && t < .9) { c.font = '13px system-ui'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right'; c.fillText(skipTxt(), CW - 12, CH - 16); }
   }, skippable);
 }

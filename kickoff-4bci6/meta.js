@@ -94,7 +94,7 @@ function startMatch() {
     'k_go1', 'k_go2', 'k_yes', 'k_got', 'k_notyet', 'm_go', 'm_here', 'm_nice', 'sp_comet', 'sp_meteor', 'sp_twin', 'sp_twin_mo', 'sp_phoenix', 'sp_clamp', 'sp_needle',
     'rv_frost', 'rv_thunder', 'rv_wall', 'rv_mirage', 'rv_crown', 't_sora_save', 't_sora_beat', 't_amir_goal', 'c_extra']);
   track('m_start', { m: G.m, s: save.season, style: save.style, lvl: save.lvl, diff: save.diff || 'normal' });
-  if (G.tut) setHint('Drag anywhere to steer. Or just watch: the choices come to you.', 5000);
+  if (G.tut) setHint(KB() ? 'WASD or arrow keys to run. Or just watch: the choices come to you.' : 'Drag anywhere to steer. Or just watch: the choices come to you.', 5000);
   else if (G.m === 4 && !save.twinSeen) { save.twinSeen = true; store(); setHint('NEW: TWIN DRIVE! When Mo is within 20 m of you, shoot together.', 5500); }
   else setHint(`Match ${G.m} vs ${G.opp.name} · every player is level ${G.L} now`, 3500);
   const tk = MATCH_TALK[G.m]; if (tk) setTimeout(() => G && !G.over && toast(...tk, 4200), 1800);
@@ -339,7 +339,7 @@ function nextMatch() {
   const f = opp.boss && opp.boss.toLowerCase();
   n.innerHTML = `<p class="bang" style="font-size:22px;color:#8fd8ff">${opp.final ? 'THE FINAL' : `MATCH ${save.match} OF ${SEASON_LEN}`} · ${seasonName()}</p><h1 class="bang">${opp.name.toUpperCase()}</h1>
     ${seasonMap(save.match)}
-    ${f ? `<img class="face-big" src="img/face_${f}.jpg" alt="" style="border-color:${FACE_COL[f] || '#aab'}"><p><b>${opp.boss}</b> · "${opp.tag}"</p>` : ''}
+    ${f ? `<img class="face-big" src="img/face_${f}.jpg" alt="" style="border-color:${FACE_COL[f] || '#aab'}"><p><b>${opp.boss}</b>${opp.tag ? ` · "${opp.tag}"` : ''}</p>` : ''}
     <div class="count" id="cd">5</div><button class="btn" id="go">KICK OFF</button>`;
   show('nextm'); if (opp.final) say('c_final', 2);
   var iv = setInterval(() => { left--; if ($('cd')) $('cd').textContent = left; if (left <= 0) go(); }, 1000 / FAST);

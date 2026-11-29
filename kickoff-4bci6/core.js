@@ -6,11 +6,13 @@ const W = 68, H = 105, GX = 34, GOALW = 7.32;            // pitch in metres, por
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 const fxc = document.getElementById('fx'), fx = fxc.getContext('2d');
 const $ = id => document.getElementById(id);
-let DPR = 1, CW = 0, CH = 0, S = 10, ROT = false;   // ROT: wide screens show the pitch sideways, attacking to the right
+let DPR = 1, CW = 0, CH = 0, S = 10, ROT = false, UIZ = 1;   // UIZ: interface scale on big screens (canvas text uses it too)   // ROT: wide screens show the pitch sideways, attacking to the right
 function resize() {
-  DPR = Math.min(2, window.devicePixelRatio || 1); CW = innerWidth; CH = innerHeight;
+  CW = innerWidth; CH = innerHeight;
+  DPR = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(4.2e6 / (CW * CH)));   // at most ~4.2 M pixels per canvas (29 Nov): big retina screens drew 8 M per frame
   for (const c of [cv, fxc]) { c.width = CW * DPR; c.height = CH * DPR; c.style.width = CW + 'px'; c.style.height = CH + 'px'; }
   ROT = CW > CH * 1.05;
+  UIZ = Math.max(1, Math.min(1.6, CW / 1000, CH / 680)); document.documentElement.style.setProperty('--uiz', UIZ.toFixed(3));   // big desktop screens: buttons and panels grow with the screen (29 Nov)
   S = ROT ? Math.min(CW / 48, CH / 28) : Math.min(CH / 38, CW / 22);   // close camera: pixels per metre
 }
 addEventListener('resize', resize); resize();
@@ -18,6 +20,10 @@ const s2w = (u, v) => ROT ? [v, -u] : [u, v];             // a screen direction 
 const w2s = (x, y) => ROT ? [-y, x] : [x, y];             // a world direction → the screen direction
 function upright(c, x, y) { c.translate(x, y); if (ROT) c.rotate(-Math.PI / 2); }   // faces and text stay upright on a rotated pitch
 
+// desktop: show key badges (1-4 on options, J/K/L/H/C on actions, SPACE on PLAN) with a mouse, or as soon as a key is pressed (29 Nov)
+const KB = () => document.body.classList.contains('kb');
+try { if (matchMedia('(hover: hover) and (pointer: fine)').matches) document.body.classList.add('kb'); } catch (e) {}
+addEventListener('keydown', () => document.body.classList.add('kb'), true);
 const URLP = new URLSearchParams(location.search);
 const BOT = URLP.has('bot');                              // test robot: picks options and taps rings by itself
 const FAST = +URLP.get('fast') || 1;
