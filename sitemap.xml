@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>https://ulusoyhuseyin.github.io/</loc></url>
-<url><loc>https://ulusoyhuseyin.github.io/examen-civique/</loc></url>
-<url><loc>https://ulusoyhuseyin.github.io/examen-civique/questions-csp/</loc></url>
-<url><loc>https://ulusoyhuseyin.github.io/examen-civique/questions-cr/</loc></url>
 <url><loc>https://ulusoyhuseyin.github.io/citizenship/</loc><lastmod>2026-12-06</lastmod></url>
 <url><loc>https://ulusoyhuseyin.github.io/citizenship/questions/</loc><lastmod>2026-12-06</lastmod></url>
 <url><loc>https://ulusoyhuseyin.github.io/citizenship/65-20/</loc><lastmod>2026-12-06</lastmod></url>
@@ -61,4 +58,8 @@
 <url><loc>https://ulusoyhuseyin.github.io/citizenship/west-virginia/</loc><lastmod>2026-12-06</lastmod></url>
 <url><loc>https://ulusoyhuseyin.github.io/citizenship/wisconsin/</loc><lastmod>2026-12-06</lastmod></url>
 <url><loc>https://ulusoyhuseyin.github.io/citizenship/wyoming/</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://ulusoyhuseyin.github.io/examen-civique/</loc></url>
+<url><loc>https://ulusoyhuseyin.github.io/examen-civique/questions-csp/</loc></url>
+<url><loc>https://ulusoyhuseyin.github.io/examen-civique/questions-cr/</loc></url>
+<url><loc>https://ulusoyhuseyin.github.io/examen-civique/questions-naturalisation/</loc></url>
 </urlset>

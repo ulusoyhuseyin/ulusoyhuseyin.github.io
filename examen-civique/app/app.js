@@ -50,7 +50,7 @@
   function goodRound(rs) { return rs.length > 0 && rs.filter(function (r) { return r === true || (r && r.ok); }).length / rs.length >= 0.8; }
   function pct(n, d) { return d ? Math.round((100 * n) / d) : 0; }
   function levelName(lv) {
-    return lv === "csp" ? "Carte de séjour pluriannuelle (CSP)" : lv === "cr" ? "Carte de résident (CR)" : "Toutes les questions (CSP + CR)";
+    return lv === "csp" ? "Carte de séjour pluriannuelle (CSP)" : lv === "cr" ? "Carte de résident (CR)" : lv === "nat" ? "Naturalisation" : "Toutes les questions";
   }
   function plural(n, one, many) { return n + " " + (n > 1 ? many : one); }
 
@@ -118,11 +118,11 @@
     var n = function (lv) { return ALL.filter(function (q) { return lv === "all" || q.lv.indexOf(lv) >= 0; }).length; };
     h((first ? "" : '<div class="topbar"><button class="back" id="back">‹ Retour</button><span class="title">Mon examen</span><span style="width:60px"></span></div>') +
       (first ? '<h1>Examen civique</h1><div class="tricolor"></div><p>Préparez l\'examen civique avec les listes officielles de questions de connaissance publiées par le ministère de l\'Intérieur.</p>' : "") +
-      '<h2 style="margin-top:14px">Quel titre demandez-vous ?</h2><div class="stack">' +
+      '<h2 style="margin-top:14px">Que demandez-vous ?</h2><div class="stack">' +
       '<button class="big secondary choice" data-lv="csp">Carte de séjour pluriannuelle (CSP)<small>' + n("csp") + ' questions officielles</small></button>' +
       '<button class="big secondary choice" data-lv="cr">Carte de résident (CR)<small>' + n("cr") + ' questions officielles</small></button>' +
-      '<button class="big secondary choice" data-lv="all">Je ne sais pas encore<small>Toutes les ' + n("all") + ' questions</small></button></div>' +
-      '<p class="note" style="margin-top:16px">Pour la naturalisation, une liste différente existe : elle sera ajoutée dans une prochaine version.</p>');
+      '<button class="big secondary choice" data-lv="nat">Naturalisation (nationalité française)<small>' + n("nat") + ' questions officielles</small></button>' +
+      '<button class="big secondary choice" data-lv="all">Je ne sais pas encore<small>Toutes les ' + n("all") + ' questions</small></button></div>');
     on("#back", window.appBack);
     on(".choice", function () {
       data.settings.level = this.getAttribute("data-lv"); save(); applyLevel();
@@ -344,7 +344,7 @@
     banner(true);
     var v = native && native.version ? native.version() : "web";
     h('<div class="topbar"><button class="back" id="back">‹ Retour</button><span class="title">À propos</span><span style="width:60px"></span></div>' +
-      '<div class="card"><h2>Les questions</h2><p>Les questions viennent des listes officielles de questions de connaissance de l\'examen civique (CSP et CR), publiées par le ministère de l\'Intérieur sur formation-civique.interieur.gouv.fr sous Licence Ouverte (etalab-2.0).</p>' +
+      '<div class="card"><h2>Les questions</h2><p>Les questions viennent des listes officielles de questions de connaissance de l\'examen civique publiées par le ministère de l\'Intérieur : CSP et CR sur formation-civique.interieur.gouv.fr (Licence Ouverte etalab-2.0) ; naturalisation sur immigration.interieur.gouv.fr (édition du 12 décembre 2025).</p>' +
       "<p>Le ministère ne publie pas les réponses : les propositions de réponse ont été rédigées pour cette application et, quand c'est possible, la bonne réponse est accompagnée d'un extrait des fiches officielles.</p>" +
       '<p class="muted small">Application indépendante, non affiliée au ministère de l\'Intérieur ni à aucun organisme officiel. Le format exact des questions peut varier à l\'examen. Listes consultées le ' + esc(META.fetched || "") + ".</p></div>" +
       '<div class="card"><h2>Vos données</h2><p>Votre progression reste sur ce téléphone. Pas de compte, pas d\'inscription.</p>' +
