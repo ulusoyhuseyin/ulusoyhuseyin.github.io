@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://ulusoyhuseyin.github.io/sitemap.xml
