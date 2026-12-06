@@ -35,7 +35,7 @@
   var KEY = "citizen-web-state";
   var st = {
     state: root.getAttribute("data-state") || localStorage.getItem(KEY) || "",
-    senior: false, mode: "quick", qs: [], i: 0, results: [], missed: [], last: null, listening: false
+    senior: root.getAttribute("data-senior") === "1", mode: "quick", qs: [], i: 0, results: [], missed: [], last: null, listening: false
   };
   function ctx() { return { officials: D.officials, states: D.states, state: st.state, representative: "" }; }
 
