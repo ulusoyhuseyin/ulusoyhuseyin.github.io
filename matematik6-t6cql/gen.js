@@ -2,7 +2,7 @@
 // Every generator returns {stem, correct, wrong[], sol, p}; every wrong choice carries a mistake tag
 // that points to a section of the topic explanation. check(p) recomputes the answer another way.
 
-export const VERSION = "v2 · 17.12.2026";
+export const VERSION = "v2.1 · 17.12.2026";
 
 // ---------------------------------------------------------------- random
 export function rng(seed) {

@@ -110,7 +110,11 @@ function choicesHTML(q, revealed, chosen) {
   }).join("")}</div>`;
 }
 const qCard = (q, revealed = false, chosen = null) => `<article class="card q"><div class="stem">${q.stem}</div>${choicesHTML(q, revealed, chosen)}</article>`;
-function reveal(q, chosen) { app.querySelector(".choices").outerHTML = choicesHTML(q, true, chosen); }
+function reveal(q, chosen) {
+  app.querySelector(".choices").outerHTML = choicesHTML(q, true, chosen);
+  const k = $(".kname");   // difficulty is shown only after answering, so it does not hint that a question is tricky
+  if (k && !k.querySelector(".lv")) k.insertAdjacentHTML("beforeend", ` <span class="lv lv${q.level}">${LV[q.level]} soru</span>`);
+}
 function badBox(q, i, soft) {
   const c = q.choices[i], sec = c.tag && secOf(q.topic, c.tag);
   return `<div class="card bad"><p class="big">💡 <b>${soft}</b></p>
@@ -139,7 +143,7 @@ function home() {
       <ol>
         <li><b>📖 Öğren:</b> Konu küçük adımlarla anlatılır. Her adımda bir örnek soru var; cevabı açıklamasıyla görürsün.</li>
         <li><b>✏️ Soru türleri:</b> Konudaki her soru türünden birini doğru çöz.</li>
-        <li><b>🔥 Final:</b> Arka arkaya 3 soruyu doğru çöz (sonuncusu zor). Konu tamam, madalya senin! 🏅</li>
+        <li><b>🔥 Final:</b> Arka arkaya 3 soruyu doğru çöz. Konu tamam, madalya senin! 🏅</li>
         <li>Yanlış yaparsan hangi tuzağa düştüğünü gösteririz; sonra yeni bir soruyla devam edersin.</li>
       </ol>
       <p class="small">Sorular her seferinde yeniden üretilir; ezberlemen gerekmez.</p>
@@ -165,7 +169,7 @@ function home() {
     </section>
     <footer>
       <button class="btn ghost" id="fb">💬 Görüşünü paylaş</button>
-      <p class="small">İlerlemen sadece bu cihazda saklanır. Sorular bu site için bilgisayarla üretilmiştir; MEB ile bağlantılı değildir. ${VERSION}</p>
+      <p class="small">İlerlemen sadece bu cihazda saklanır. MEB ile bağlantılı değildir. ${VERSION}</p>
       <button class="link" id="reset">İlerlemeyi sıfırla</button>
     </footer>`;
   app.querySelectorAll(".topic").forEach((b) => b.onclick = () => go(hub, b.dataset.topic));
@@ -197,7 +201,7 @@ function hub(topic) {
         <span class="small">${s.kd.length} / ${kinds.length} tür${typesDone ? " ✓" : ""}</span></span></button>
         <div class="chips">${kinds.map((k) => `<span class="chip ${s.kd.includes(k.key) ? "on" : ""}">${s.kd.includes(k.key) ? "✓ " : ""}${k.name}</span>`).join("")}</div></li>
       <li class="${cls(done, typesDone && !done)}"><button id="pFinal"><span class="pi">🔥</span><span><b>Final: arka arkaya 3 doğru</b>
-        <span class="small">${done ? "🏅 Madalyayı kazandın!" : s.st === "tekrar" ? "Karışık testte zorlandın; finali bir daha yap." : "Sonuncusu zor soru"}</span></span></button></li>
+        <span class="small">${done ? "🏅 Madalyayı kazandın!" : s.st === "tekrar" ? "Karışık testte zorlandın; finali bir daha yap." : "Yanlış yaparsan seri sıfırlanır"}</span></span></button></li>
     </ol>
     <div class="sticky"><button class="btn primary" id="go">${done ? "🔁 Tekrar çöz" : (s.step || s.kd.length) ? "Devam et ›" : "Başlayalım! 🚀"}</button></div>`;
   $("#back").onclick = () => go(home);
@@ -311,13 +315,13 @@ function phaseHead() {
     return `<div class="phase" style="--c:${t.color}"><b>✏️ Soru türü ${idx} / ${kinds.length}</b>
       <div class="chips">${kinds.map((k) => `<span class="chip ${s.kd.includes(k.key) ? "on" : ""} ${k.key === P.kind.key ? "cur" : ""}">${s.kd.includes(k.key) ? "✓ " : ""}${k.name}</span>`).join("")}</div></div>`;
   }
-  return `<div class="phase fire"><b>🔥 Final</b><div class="flames">${[0, 1, 2].map((i) => `<span class="${i < P.streak ? "on" : ""}">${i < P.streak ? "🔥" : i === 2 ? "⭐" : "○"}</span>`).join("")}</div>
-    <span class="small">Arka arkaya 3 doğru yap, konu biter! Üçüncü soru zor.</span></div>`;
+  return `<div class="phase fire"><b>🔥 Final</b><div class="flames">${[0, 1, 2].map((i) => `<span class="${i < P.streak ? "on" : ""}">${i < P.streak ? "🔥" : "○"}</span>`).join("")}</div>
+    <span class="small">Arka arkaya 3 doğru yap, konu biter!</span></div>`;
 }
 function renderQ() {
   const q = P.q;
   app.innerHTML = `${nav(TOPIC[P.topic].emoji + " Konu")}${phaseHead()}
-    <p class="kname">${P.kind.name} <span class="lv lv${q.level}">${LV[q.level]}</span></p>
+    <p class="kname">${P.kind.name}</p>
     ${qCard(q)}
     <div id="fb" aria-live="polite"></div>
     <div class="qfoot"><button class="link" id="lessonBtn">📖 Konuyu hatırla</button>
@@ -353,7 +357,7 @@ function answer(i) {
       save();
       P.fb = `<div class="card ok"><p class="big"><b>${msg}</b> 🔥 ${P.streak} / 3</p>
         <details><summary>Çözümü gör</summary><p class="sol">${q.sol}</p></details>
-        <button class="btn primary" id="next">${P.streak === 2 ? "Son soru: zor olan! ⭐" : "Devam ›"}</button></div>`;
+        <button class="btn primary" id="next">${P.streak === 2 ? "Son soru! 🔥" : "Devam ›"}</button></div>`;
     }
   } else {
     const soft = oops(); P.missRow++;
@@ -392,7 +396,7 @@ function typesDone(topic) {
   confetti(70); sndWin();
   app.innerHTML = `${nav("Konu")}
     <div class="card big center hooray"><div class="huge">✏️✅</div><h1>Bütün soru türlerini çözdün!</h1>
-      <p>Şimdi <b>🔥 Final</b>: arka arkaya <b>3 doğru</b>. Üçüncü soru zor olacak.</p>
+      <p>Şimdi <b>🔥 Final</b>: arka arkaya <b>3 doğru</b>.</p>
       <p class="small">Yanlış yaparsan seri sıfırlanır, ama istediğin kadar deneyebilirsin.</p></div>
     <div class="sticky"><button class="btn primary" id="go">Finale başla 🔥</button></div>`;
   $("#back").onclick = () => go(hub, topic);
@@ -424,7 +428,7 @@ function mixQ() {
   const q = M.qs[M.i], t = TOPIC[q.topic];
   app.innerHTML = `${nav("Çık", `<span class="small">🎲 ${M.i + 1} / 10</span>`)}
     <div class="progress"><div style="width:${M.i * 10}%"></div></div>
-    <p class="kname">${t.emoji} ${t.title} <span class="lv lv${q.level}">${LV[q.level]}</span></p>
+    <p class="kname">${t.emoji} ${t.title}</p>
     ${qCard(q)}<div id="fb" aria-live="polite"></div>
     <div class="qfoot"><span class="small">Soru no: ${q.id}</span><button class="link" id="rep">Hata bildir</button></div>`;
   $("#back").onclick = () => { if (confirm("Testten çıkılsın mı?")) go(home); };
