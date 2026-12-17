@@ -2,7 +2,7 @@
 // Every generator returns {stem, correct, wrong[], sol, p}; every wrong choice carries a mistake tag
 // that points to a section of the topic explanation. check(p) recomputes the answer another way.
 
-export const VERSION = "v1 · 17.12.2026";
+export const VERSION = "v2 · 17.12.2026";
 
 // ---------------------------------------------------------------- random
 export function rng(seed) {
@@ -698,6 +698,20 @@ T({
         };
       },
       check(p) { return Math.round(p.x * p.n * 10) / 10; },
+    }, {
+      gen(r) {
+        const s = ri(r, 1, 3), x = ri(r, 11, 999), k = ri(r, 1, 3), m = 10 ** k;
+        need(x % 10 !== 0 && x >= 10 ** s / 10 * 1.1);
+        const pad = k > s;
+        return {
+          stem: `<b>${ds(x, s)} × ${m}</b> işleminin sonucu kaçtır?`,
+          correct: cD(D(x * m, s), null),
+          wrong: [cD(D(x * 10 ** (k - 1), s), "on_yuz"), cD(D(x * 10 ** (k + 1), s), "on_yuz"), cD(D(x, s + k), "on_yuz"), cD(D(x, s), "on_yuz")],
+          sol: `${m} ile çarpınca virgül sağa ${k} basamak kayar${pad ? "; basamak yetmezse sağa 0 eklenir" : ""}: ${ds(x, s)} × ${m} = <b>${ds(x * m, s)}</b>.`,
+          p: { x: x / 10 ** s, m },
+        };
+      },
+      check(p) { return Math.round(p.x * p.m * 1e6) / 1e6; },
     }],
     [{
       gen(r) {
@@ -714,6 +728,24 @@ T({
         };
       },
       check(p) { return Math.round(p.x * p.y * 1e4) / 1e4; },
+    }, {
+      gen(r) {
+        const N = ri(r, 12, 90), a = ri(r, 1, 9), b = ri(r, 11, 19), c = ri(r, 1, 9), k = ri(r, 2, 5);
+        const t = (x) => `${N} × ${x}`;
+        return {
+          stem: `Aşağıdaki işlemlerden hangisinin sonucu <b>${N}</b>'${possAblFix(N)} küçüktür?`,
+          correct: cT(t(ds(a, 1)), null),
+          wrong: [cT(t(ds(b, 1)), "kucuk_carpan"), cT(t("1"), "kucuk_carpan"), cT(`${N} + ${ds(c, 1)}`, "kucuk_carpan"), cT(t(String(k)), "kucuk_carpan")],
+          sol: `1'den küçük bir sayıyla çarpınca sonuç küçülür: ${N} × ${ds(a, 1)} = <b>${ds(N * a, 1)}</b>. Bu, ${N}'${possAblFix(N)} küçüktür. Diğer işlemlerin sonucu ${N} veya daha büyüktür.`,
+          p: { N, opts: [t(ds(a, 1)), t(ds(b, 1)), t("1"), `${N} + ${ds(c, 1)}`, t(String(k))] },
+        };
+      },
+      check(p) {
+        const ev = (e) => { const [x, op, y] = e.split(" "); const A = +x, B = +y.replace(",", "."); return op === "×" ? A * B : A + B; };
+        const less = p.opts.filter((e) => ev(e) < p.N - 1e-9);
+        if (less.length !== 1) throw new Error("kucuk not unique");
+        return "t:" + less[0];
+      },
     }],
     [{
       gen(r) {
@@ -741,22 +773,77 @@ T({
 const hash = (s) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7);
 export const TOPIC = Object.fromEntries(TOPICS.map((t) => [t.id, t]));
 
-export function make(topicId, level, seed) {
+export const qid = (t, l, s, gi, f) => `${t}-${l}-${s}` + (gi != null ? `-g${gi}` : "") + (f ? `-f${f}` : "");
+export const parseQid = (id) => { const m = String(id).match(/^([a-z_]+)-([123])-(\d+)(?:-g(\d+))?(?:-f([a-z_]+))?$/);
+  return m && TOPIC[m[1]] ? { topic: m[1], level: +m[2], seed: +m[3], gi: m[4] != null ? +m[4] : null, focus: m[5] || null } : null; };
+
+// gi: which generator of the level (null = random); focus: a mistake tag that must appear among the wrong choices if the generator has it
+export function make(topicId, level, seed, gi = null, focus = null) {
   const t = TOPIC[topicId];
-  const r = rng(hash(topicId) ^ Math.imul(seed + 1, 2654435761) ^ (level * 97));
+  const r = rng(hash(topicId) ^ Math.imul(seed + 1, 2654435761) ^ (level * 97) ^ ((gi ?? 0) * 7919));
   for (let i = 0; i < 400; i++) {
-    const g = pick(r, t.levels[level - 1]);
+    const gens = t.levels[level - 1];
+    const g = gi != null ? gens[gi] : pick(r, gens);
     let d;
     try { d = g.gen(r); } catch (e) { if (e === RETRY) continue; throw e; }
     const wrong = [];
     for (const w of d.wrong) if (w.k !== d.correct.k && !wrong.some((x) => x.k === w.k)) wrong.push(w);
     if (wrong.length < 3) continue;
-    const choices = [d.correct, ...shuffle(r, wrong).slice(0, 3)];
-    if (d.sortChoices) choices.sort((a, b) => a.v - b.v); else shuffle(r, choices);
+    const pool = shuffle(r, wrong);
+    const fi = focus ? pool.findIndex((w) => w.tag === focus) : -1;
+    if (fi > 0) pool.unshift(pool.splice(fi, 1)[0]);
+    const choices = shuffle(r, [d.correct, ...pool.slice(0, 3)]);
     const c = g.check(d.p);
     const ok = typeof c === "number" ? Math.abs(c - d.correct.v) < 1e-9 : c === d.correct.k;
     if (!ok) throw new Error(`checker disagrees: ${topicId}-${level}-${seed}: ${c} vs ${d.correct.k}`);
-    return { id: `${topicId}-${level}-${seed}`, topic: topicId, level, stem: d.stem, choices, answer: choices.indexOf(d.correct), sol: d.sol };
+    return { id: qid(topicId, level, seed, gi, focus), topic: topicId, level, kind: `${level}.${gens.indexOf(g)}`,
+      stem: d.stem, choices, answer: choices.indexOf(d.correct), sol: d.sol };
   }
   throw new Error(`no question: ${topicId}-${level}-${seed}`);
+}
+
+// ---------------------------------------------------------------- presentation data
+// Per topic: emoji, colour, and for every generator (by level, index) its main lesson step and a child-friendly name.
+const META = {
+  ond_coz: { e: "🧩", c: "#7c5cff", k: [[["basamak", "Basamak değeri"], ["cozumleme", "Çözümlenmiş biçim"]], [["sifir", "Çözümlemeden sayıyı bul"]], [["sira", "Karışık sıralı çözümleme"]]] },
+  ond_yuv: { e: "🎯", c: "#ff7a45", k: [[["kural", "Yuvarlama"]], [["elde", "9'lu sayıları yuvarlama"]], [["olamaz", "Hangisi olamaz?"]]] },
+  bol_kes: { e: "🍕", c: "#f5a623", k: [[["iliski", "Bölmeyi kesir yap"]], [["ters", "Paylaştırma problemi"]], [["kalan", "Tam sayılı kesir"]]] },
+  kes_top: { e: "➕", c: "#22b07d", k: [[["esit_payda", "Paydalar eşit"]], [["payda_esitle", "Paydalar farklı"]], [["tamsayili_cikarma", "Tam sayılı kesir problemi"]]] },
+  kes_cb: { e: "✖️", c: "#e0457b", k: [[["carpma", "Kesirlerle çarpma"]], [["bolme", "Kesirlerle bölme"]], [["tamsayili", "Tam sayılı kesirler"]]] },
+  kes_prob: { e: "🧺", c: "#3d9be9", k: [[["kesir_kadar", "Kesri kadarını bul"]], [["tamami", "Tamamını bul"]], [["kalanin", "\"Kalanın\" problemi"]]] },
+  ond_top: { e: "💰", c: "#16a3a3", k: [[["virgul_hizala", "Ondalık toplama"]], [["odunc", "Tam sayıdan çıkarma"]], [["tahmin", "Para üstü problemi"]]] },
+  ond_carp: { e: "🛒", c: "#8b5a2b", k: [[["virgulsuz", "Doğal sayıyla çarpma"], ["on_yuz", "10, 100, 1000 ile çarpma"]], [["basamak_say", "İki ondalık sayıyı çarpma"], ["kucuk_carpan", "Hangisi küçüktür?"]], [["basamak_say", "Alışveriş problemi"]]] },
+};
+// What a student did to land on a wrong choice with this tag (shown next to that choice after answering).
+const OOPS = {
+  ond_coz: { basamak: "Rakamı yanlış basamağa koyarsan bunu bulursun.", cozumleme: "Basamak değerlerinin sırasını karıştırırsan bunu bulursun.",
+    sifir: "Boş basamağa 0 yazmayı unutursan bunu bulursun.", sira: "Rakamları göründükleri sırayla yan yana yazarsan bunu bulursun." },
+  ond_yuv: { kural: "Yuvarlama kuralını yanlış uygularsan bunu bulursun.", basamak_sec: "Yanlış basamağa yuvarlarsan bunu bulursun.",
+    kesme: "Fazla basamakları sadece silersen bunu bulursun.", elde: "9'u 1 artırınca soldaki basamağı artırmayı unutursan bunu bulursun.",
+    olamaz: "Bu sayı yuvarlanınca aynı sonucu verir; yani bu sayı olabilir." },
+  bol_kes: { iliski: "Pay ile paydayı yanlış kurarsan bunu bulursun.", ters: "Pay ile paydanın yerini değiştirirsen bunu bulursun.",
+    tamsayili: "Bölümü (tam kısmı) yanlış bulursan bunu bulursun.", kalan: "Kalanı veya böleni yanlış yere yazarsan bunu bulursun." },
+  kes_top: { esit_payda: "Paylarla yanlış işlem yaparsan bunu bulursun.", payda_esitle: "Paydayı eşitleyip payları genişletmeyi unutursan bunu bulursun.",
+    payda_toplama: "Paydaları da toplarsan bunu bulursun.", tamsayili_cikarma: "Kesirlerin yerini değiştirip büyükten küçüğü çıkarırsan bunu bulursun.",
+    sadelestir: "Sadeleştirirken hata yaparsan bunu bulursun." },
+  kes_cb: { carpma: "Çarpma yerine toplama yaparsan bunu bulursun.", bolme: "Ters çevirmeden çarparsan bunu bulursun.",
+    ters_cevir: "Yanlış kesri ters çevirirsen bunu bulursun.", capraz: "Çapraz çarparsan bunu bulursun.",
+    tamsayili: "Tam kısımları ve kesirleri ayrı ayrı işleme sokarsan bunu bulursun." },
+  kes_prob: { kesir_kadar: "Paydaya bölüp payla çarpmayı eksik yaparsan bunu bulursun.", tamami: "Paya bölüp paydayla çarpmak yerine başka işlem yaparsan bunu bulursun.",
+    kalanin: "\"Kalanın\" kesrini bütünün kesri sanırsan bunu bulursun.", ne_soruluyor: "Sorulanı değil, başka bir değeri bulursan bu çıkar." },
+  ond_top: { virgul_hizala: "Basamakları toplarken eldeyi karıştırırsan bunu bulursun.", hizalama: "Sayıları virgüle göre değil sağa göre hizalarsan bunu bulursun.",
+    odunc: "Tam sayıdan çıkarırken ödünç almayı karıştırırsan bunu bulursun.", tahmin: "Ne sorulduğunu kaçırırsan bunu bulursun. Tahminle kontrol et!" },
+  ond_carp: { virgulsuz: "Virgülü koymazsan ya da çarpımı yanlış yaparsan bunu bulursun.", basamak_say: "Virgülden sonraki basamakları yanlış sayarsan bunu bulursun.",
+    on_yuz: "Virgülü yanlış yöne ya da yanlış sayıda basamak kaydırırsan bunu bulursun.", kucuk_carpan: "Bu işlemin sonucu küçük değil; 1'den büyük ya da 1'e eşit bir sayıyla çarpılmış (veya toplanmış)." },
+};
+for (const t of TOPICS) {
+  const m = META[t.id]; t.emoji = m.e; t.color = m.c;
+  t.levels.forEach((gens, L) => gens.forEach((g, gi) => { const [sec, name] = m.k[L][gi]; g.sec = sec; g.name = name; }));
+  for (const s of t.sections) s.oops = OOPS[t.id][s.id] || "";
+}
+// question types of a topic, easy → hard
+export function kindsOf(topicId) {
+  const out = [];
+  TOPIC[topicId].levels.forEach((gens, L) => gens.forEach((g, gi) => out.push({ key: `${L + 1}.${gi}`, level: L + 1, gi, sec: g.sec, name: g.name })));
+  return out;
 }
