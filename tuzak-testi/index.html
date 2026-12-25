@@ -137,6 +137,21 @@ const formParam = () => { const n = +new URLSearchParams(location.search).get("t
 const Q = () => DATA.forms[S.f];
 const card = { name: "", score: false };
 
+// ---------------------------------------------------------------- anonymous counts (GoatCounter): event names only, live site only
+// No outside script, cookie, title, link or screen size is sent. Opening the page with ?sayma turns counting off on that device.
+const OFF = "tuzak-sayma"; let LIVE = location.hostname === "ulusoyhuseyin.github.io" && !navigator.webdriver;
+try { if (new URLSearchParams(location.search).has("sayma")) localStorage.setItem(OFF, "1"); if (localStorage.getItem(OFF)) LIVE = false; } catch {}
+let post = (n) => fetch(`https://huseyinulusoy.goatcounter.com/count?p=${encodeURIComponent(n)}&e=true&ns=true&rnd=${Math.random().toString(36).slice(2, 8)}`, { mode: "no-cors", keepalive: true, credentials: "omit", referrerPolicy: "no-referrer" }).catch(() => {});
+const line = []; let busy = false;
+const pump = () => { if (!line.length) return (busy = false); busy = true; post(line.shift()); setTimeout(pump, 350); };
+function count(...names) { if (!LIVE) return; line.push(...names); if (!busy) pump(); }
+window.addEventListener("pagehide", () => { while (line.length) post(line.shift()); });
+const nn = (i) => String(i + 1).padStart(2, "0");
+function countResult() {   // question results: first test on a device only, so repeats don't distort them
+  if (S.n > 1) return count("tekrar-bitti");
+  count("test-bitti", ...Q().map((q, i) => { const a = S.ans[i]; return `soru-${nn(i)}-${a === null ? "bos" : a === q.answer ? "dogru" : q.choices[a].fam === "hesap" ? "islem-hatasi" : "tuzak-" + q.choices[a].fam}`; }));
+}
+
 function render(html, right = "") {
   document.getElementById("app").innerHTML = `<header class="top"><div class="top-in"><div class="logo">√x</div><div class="brand">Tuzak Testi<small>LGS Matematik · 8. sınıf</small></div><div class="sp"></div>${right}</div></header><main>${html}</main>`;
 }
@@ -156,6 +171,7 @@ function home() {
   <li>Cevabı bilinmeyen soru boş bırakılır. Tahminle verilen cevap sonucu yanıltır.</li>
   <li>Test sonunda <b>Tuzak Karnesi</b> hazırlanır: en çok düşülen tuzaklar, kısa anlatımları ve önce çalışılacak konular.</li></ol></section>
   ${S.done ? `<div class="row"><button class="btn ghost" onclick="result()">Son Tuzak Karnesini Göster</button></div>` : ""}
+  <details class="soldet small mute" style="margin-top:22px"><summary>Kullanım sayımı ve gizlilik</summary><p>Testin geliştirilmesi için kaç kez açıldığı, bitirildiği ve paylaşıldığı ile her sorunun kaç kez doğru, yanlış ya da boş bırakıldığı sayılır. Ad, hesap ya da çerez kullanılmaz; karneye yazılan ad hiçbir yere gönderilmez. Sayım GoatCounter hizmetiyle yapılır (sunucuları Almanya ve Finlandiya'dadır). Hizmet tarayıcı türünü ve yaklaşık konumu da kaydedebilir; IP adresini kaydetmediğini belirtmektedir.</p></details>
   <p class="note">MEB ile bağlantılı değildir.</p>`);
   top0();
 }
@@ -163,14 +179,14 @@ function begin(next) {
   const fp = formParam(), last = S.f;
   let f = !next && fp !== null ? fp : last === undefined ? Math.floor(Math.random() * DATA.forms.length) : (last + 1) % DATA.forms.length;
   if (S.done) S.prev = tally().fams.map((x) => x.id);
-  S = { f, ans: Array(N).fill(null), seen: [], i: 0, done: false, prev: S.prev || null };
-  save(); question();
+  S = { f, ans: Array(N).fill(null), seen: [], i: 0, done: false, prev: S.prev || null, n: (S.n || 0) + 1 };
+  save(); count(S.n > 1 ? "tekrar-basladi" : "test-basladi"); question();
 }
 
 // ---------------------------------------------------------------- test (no feedback until the end)
 function question(keep) {
   const i = S.i, q = Q()[i], a = S.ans[i];
-  if (!S.seen.includes(i)) { S.seen.push(i); save(); }
+  if (!S.seen.includes(i)) { S.seen.push(i); save(); if (S.n === 1) count(`gorulen-soru-${nn(i)}`); }
   render(`<div class="dots">${Q().map((_, k) => `<button aria-label="Soru ${k + 1}" class="${k === i ? "cur" : S.ans[k] !== null ? "done" : S.seen.includes(k) ? "blank" : ""}" onclick="jump(${k})"></button>`).join("")}</div>
   <section class="card q"><div class="small mute">Soru ${i + 1} / ${N}</div><div class="stem">${q.stem}</div>${q.fig ? `<div class="fig">${q.fig}</div>` : ""}
   <div class="chs${isShort(q) ? " short" : ""}">${q.choices.map((c, j) => `<button class="ch${a === j ? " sel" : ""}" aria-pressed="${a === j}" onclick="choose(${j})"><span class="L">${LET[j]}</span><span>${c.h}</span></button>`).join("")}</div></section>
@@ -185,7 +201,7 @@ function finish(sure) {
     render(`<section class="card"><h2 style="margin-top:0">Test bitirilsin mi?</h2><p>${blank} soru boş bırakıldı.</p><div class="row"><button class="btn ghost" onclick="jump(${S.ans.indexOf(null)})">Boş Sorulara Dön</button><button class="btn" onclick="finish(true)">Testi Bitir</button></div></section>`);
     return top0();
   }
-  S.done = true; save(); result();
+  S.done = true; save(); countResult(); result();
 }
 
 // ---------------------------------------------------------------- result
@@ -278,6 +294,7 @@ function draw() {
 }
 const msg = () => { const t = tally().fams[0]; return `Tuzak Testi'ni çözdüm.${t ? ` En çok düştüğüm tuzak: ${t.name}.` : " Hiçbir tuzağa düşmedim."} Aynı 12 soruyu sen de çöz: ${url()}`; };
 async function share() {
+  count("paylas");
   const file = blob && new File([blob], "tuzak-karnesi.png", { type: "image/png" });
   try {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], text: msg() });
@@ -286,10 +303,12 @@ async function share() {
   window.open("https://wa.me/?text=" + encodeURIComponent(msg()), "_blank", "noopener");
 }
 function download() {
+  count("gorsel-indir");
   const a = document.createElement("a"); a.href = document.getElementById("tkc").src; a.download = "tuzak-karnesi.png"; a.click();
   document.getElementById("shmsg").textContent = "Görsel indirildi.";
 }
 
 if (S.f !== undefined && !DATA.forms[S.f]) S = {};
 home();
+try { if (!sessionStorage.getItem("acildi")) { sessionStorage.setItem("acildi", "1"); count(formParam() === null ? "sayfa-acildi" : "sayfa-acildi-paylasimdan"); } } catch {}
 </script></body></html>
