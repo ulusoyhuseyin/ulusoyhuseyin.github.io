@@ -123,8 +123,6 @@ table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{padding:8px 10p
 .fam .rule{background:#f2f6fb;border-radius:10px;padding:10px 12px;margin:10px 0}
 .fam .hit{font-size:.93rem;margin:8px 0;padding-left:12px;border-left:3px solid var(--line)}
 .lnk{background:none;border:0;color:var(--pri);font-weight:650;padding:8px 0;cursor:pointer;text-align:left}
-.tk-card{display:block;width:100%;max-width:340px;margin:12px auto;border-radius:14px;box-shadow:0 8px 26px rgba(19,35,58,.18)}
-.opt{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:.95rem}.opt input[type=checkbox]{width:22px;height:22px;flex:none}.opt input[type=text]{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px}
 .les-in{border-top:1px solid var(--line);margin-top:6px;padding-top:4px}.les-in table{width:auto}.les-in svg{max-width:100%;height:auto}
 .topic-l{margin:0;padding-left:22px}.topic-l li{margin:8px 0}
 .hit .lnk{padding:0;display:block;margin-top:2px}
@@ -135,7 +133,6 @@ let S = (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } ca
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch {} };
 const formParam = () => { const n = +new URLSearchParams(location.search).get("t"); return n >= 1 && n <= DATA.forms.length ? n - 1 : null; };
 const Q = () => DATA.forms[S.f];
-const card = { name: "", score: false };
 
 // ---------------------------------------------------------------- anonymous counts (GoatCounter): event names only, live site only
 // No outside script, cookie, title, link or screen size is sent. Opening the page with ?sayma turns counting off on that device.
@@ -171,7 +168,7 @@ function home() {
   <li>Cevabı bilinmeyen soru boş bırakılır. Tahminle verilen cevap sonucu yanıltır.</li>
   <li>Test sonunda <b>Tuzak Karnesi</b> hazırlanır: en çok düşülen tuzaklar, kısa anlatımları ve önce çalışılacak konular.</li></ol></section>
   ${S.done ? `<div class="row"><button class="btn ghost" onclick="result()">Son Tuzak Karnesini Göster</button></div>` : ""}
-  <details class="soldet small mute" style="margin-top:22px"><summary>Kullanım sayımı ve gizlilik</summary><p>Testin geliştirilmesi için kaç kez açıldığı, bitirildiği ve paylaşıldığı ile her sorunun kaç kez doğru, yanlış ya da boş bırakıldığı sayılır. Ad, hesap ya da çerez kullanılmaz; karneye yazılan ad hiçbir yere gönderilmez. Sayım GoatCounter hizmetiyle yapılır (sunucuları Almanya ve Finlandiya'dadır). Hizmet tarayıcı türünü ve yaklaşık konumu da kaydedebilir; IP adresini kaydetmediğini belirtmektedir.</p></details>
+  <details class="soldet small mute" style="margin-top:22px"><summary>Kullanım sayımı ve gizlilik</summary><p>Testin geliştirilmesi için kaç kez açıldığı, bitirildiği ve paylaşıldığı ile her sorunun kaç kez doğru, yanlış ya da boş bırakıldığı sayılır. Ad, hesap ya da çerez kullanılmaz. Sayım GoatCounter hizmetiyle yapılır (sunucuları Almanya ve Finlandiya'dadır). Hizmet tarayıcı türünü ve yaklaşık konumu da kaydedebilir; IP adresini kaydetmediğini belirtmektedir.</p></details>
   <p class="note">MEB ile bağlantılı değildir.</p>`);
   top0();
 }
@@ -239,14 +236,10 @@ function result() {
   ${rest.length ? `<section class="card small"><b>Diğer tuzaklar:</b> ${rest.map((f) => f.name).join(" · ")}</section>` : ""}
   ${topics.length ? `<h2>Önce Çalışılacak Konular</h2><section class="card"><ol class="topic-l">${topics.map((q) => `<li><b>${q.topic}</b><div class="small mute">${q.unitNo}. Ünite · ${q.unit}</div></li>`).join("")}</ol></section>` : ""}
   <p class="small mute">Bu karne ${N} soruya dayanır. Genel bir fikir verir, kesin bir değerlendirme değildir.</p>
-  <h2>Karneyi Paylaş</h2><section class="card"><img class="tk-card" id="tkc" alt="Tuzak Karnesi görseli">
-  <label class="opt"><input type="text" maxlength="18" placeholder="Ad (isteğe bağlı)" value="${card.name.replace(/[&"<>]/g, "")}" oninput="card.name=this.value;draw()"></label>
-  <label class="opt"><input type="checkbox" ${card.score ? "checked" : ""} onchange="card.score=this.checked;draw()"> Doğru sayısı da görünsün</label>
-  <div class="row"><button class="btn" onclick="share()">Paylaş</button><button class="btn ghost" onclick="download()">Görseli İndir</button></div>
-  <div id="shmsg" class="small mute center" style="margin-top:8px"></div></section>
+  <h2>Arkadaşına Gönder</h2><section class="card"><p>Aynı 12 soruluk test bir arkadaşa gönderilebilir. Karne ve cevaplar gönderilmez.</p><div class="row"><button class="btn" onclick="share()">Testi Gönder</button></div></section>
   <div class="row"><button class="btn ghost" onclick="begin(true)">Yeni Sorularla Tekrar Çöz</button></div>
   <h2>Cevap Anahtarı ve Çözümler</h2>${qs.map(review).join("")}<p class="note">MEB ile bağlantılı değildir.</p>`);
-  top0(); draw();
+  top0();
 }
 function review(q, i) {
   const a = S.ans[i], ok = a === q.answer, c = a === null ? null : q.choices[a];
@@ -256,56 +249,13 @@ function review(q, i) {
 }
 function toQ(i) { document.getElementById("r" + i).scrollIntoView({ behavior: "smooth" }); }
 
-// ---------------------------------------------------------------- share card (drawn on this device)
+// ---------------------------------------------------------------- share: the test itself, never the result
 const url = () => location.origin + location.pathname + "?t=" + (S.f + 1);
-let blob = null;
-function wrap(g, t, x, y, w, lh) {
-  let line = "";
-  for (const word of t.split(" ")) { const n = line ? line + " " + word : word; if (g.measureText(n).width > w && line) { g.fillText(line, x, y); y += lh; line = word; } else line = n; }
-  g.fillText(line, x, y); return y + lh;
-}
-function draw() {
-  const r = tally(), c = document.createElement("canvas"), g = c.getContext("2d"), ff = (w, s) => { g.font = `${w} ${s}px -apple-system, "Segoe UI", Roboto, Arial, sans-serif`; };
-  c.width = 1080; c.height = 1350;
-  const bg = g.createLinearGradient(0, 0, 1080, 1350); bg.addColorStop(0, "#0f2a4a"); bg.addColorStop(1, "#1a4b7c"); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1350);
-  g.fillStyle = "#9fc0ec"; ff(600, 36); g.fillText("LGS MATEMATİK", 80, 120);
-  g.fillStyle = "#fff"; ff(800, 92); g.fillText("Tuzak Karnesi", 76, 222);
-  const nm = card.name.trim(), sub = [nm, card.score ? `${r.ok} / ${N} doğru` : ""].filter(Boolean).join("  ·  ");
-  let y = 300; if (sub) { g.fillStyle = "#ffcf70"; ff(700, 44); g.fillText(sub, 80, y); y += 60; }
-  const top = r.fams.slice(0, 3);
-  g.fillStyle = "#c9d8ea"; ff(500, 40);
-  y = wrap(g, top.length ? (top.length > 1 ? "En çok düşülen tuzaklar:" : "Düşülen tuzak:") : r.ok === N ? "12 sorunun hepsi doğru, tuzaklara düşülmedi." : "Bu testte hiçbir tuzağa düşülmedi.", 80, y + 10, 920, 54) + 14;
-  top.forEach((f, i) => {
-    g.fillStyle = "rgba(255,255,255,.1)"; g.beginPath(); g.roundRect ? g.roundRect(70, y, 940, 186, 28) : g.rect(70, y, 940, 186); g.fill();
-    g.fillStyle = "#f0a020"; g.beginPath(); g.arc(150, y + 93, 42, 0, 7); g.fill();
-    g.fillStyle = "#2b1a00"; ff(800, 48); g.textAlign = "center"; g.fillText(i + 1, 150, y + 110); g.textAlign = "left";
-    g.fillStyle = "#fff"; ff(700, 44);
-    const two = g.measureText(f.name).width > 760; wrap(g, f.name, 222, y + (two ? 66 : 84), 760, 52);
-    g.fillStyle = "#ffcf70"; ff(600, 34); g.fillText(`${f.hits.length} soruda`, 222, y + (two ? 162 : 136)); y += 210;
-  });
-  if (!top.length) {
-    g.fillStyle = "rgba(255,255,255,.1)"; g.beginPath(); g.arc(540, 780, 250, 0, 7); g.fill();
-    g.textAlign = "center"; g.fillStyle = "#ffcf70"; ff(800, 260); g.fillText("0", 540, 840); g.fillStyle = "#fff"; ff(700, 56); g.fillText("tuzak", 540, 930); g.textAlign = "left";
-  }
-  g.fillStyle = "#fff"; ff(700, 46); g.fillText("Aynı 12 soruda hangi tuzağa düşersin?", 80, 1198);
-  g.fillStyle = "#9fc0ec"; ff(500, 32); g.fillText(url().replace(/^https?:\/\//, ""), 80, 1262);
-  document.getElementById("tkc").src = c.toDataURL("image/png");
-  c.toBlob((b) => (blob = b), "image/png");
-}
-const msg = () => { const t = tally().fams[0]; return `Tuzak Testi'ni çözdüm.${t ? ` En çok düştüğüm tuzak: ${t.name}.` : " Hiçbir tuzağa düşmedim."} Aynı 12 soruyu sen de çöz: ${url()}`; };
+const msg = () => `Bu 12 soruluk LGS matematik testini çözebilir misin? ${url()}`;
 async function share() {
   count("paylas");
-  const file = blob && new File([blob], "tuzak-karnesi.png", { type: "image/png" });
-  try {
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], text: msg() });
-    if (navigator.share) return await navigator.share({ text: msg() });
-  } catch (e) { if (e.name === "AbortError") return; }
+  try { if (navigator.share) return await navigator.share({ text: msg() }); } catch (e) { if (e.name === "AbortError") return; }
   window.open("https://wa.me/?text=" + encodeURIComponent(msg()), "_blank", "noopener");
-}
-function download() {
-  count("gorsel-indir");
-  const a = document.createElement("a"); a.href = document.getElementById("tkc").src; a.download = "tuzak-karnesi.png"; a.click();
-  document.getElementById("shmsg").textContent = "Görsel indirildi.";
 }
 
 if (S.f !== undefined && !DATA.forms[S.f]) S = {};
